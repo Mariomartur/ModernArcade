@@ -125,16 +125,20 @@ def add_game(path: Path, profiles: tuple[SystemProfile, ...], fields: dict[str, 
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="List and preview a read-only local game catalog, or add a title (no game or emulator access)",
-        epilog="Use --config PROFILES --catalog CATALOG list, preview --game-id ID, "
-               "or add --id ID --title TITLE --system SYSTEM --path PATH. "
-               "Relative game paths are resolved against the catalog directory; games need not exist.",
+        epilog="Use --config PROFILES --catalog CATALOG list [--search TEXT] [--system ID], "
+               "preview --game-id ID, or add --id ID --title TITLE --system SYSTEM --path PATH. "
+               "List filters titles by literal Unicode casefolded substring and configured system ID "
+               "(AND); no matches print nothing. Relative game paths are resolved against the "
+               "catalog directory; games need not exist.",
     )
     parser.add_argument("--config", type=Path, action="append", required=True,
                         help="One UTF-8 TOML system profile file (exactly once)")
     parser.add_argument("--catalog", type=Path, action="append", required=True,
                         help="One UTF-8 TOML [[games]] catalog (exactly once)")
     actions = parser.add_subparsers(dest="action", required=True)
-    actions.add_parser("list", help="Print id, title, system, resolved path as TSV (no launch)")
+    listing = actions.add_parser("list", help="Print id, title, system, resolved path as TSV (no launch)")
+    listing.add_argument("--search", action="append", help="Literal title substring (Unicode casefold; no matches print nothing)")
+    listing.add_argument("--system", action="append", help="Exact configured system ID (combine with search using AND)")
     preview = actions.add_parser("preview", help="Print selected game's argument vector as JSON (no launch)")
     preview.add_argument("--game-id", required=True, help="Catalog game id")
     add = actions.add_parser("add", help="Append one validated title to an existing catalog (no launch)")
@@ -149,6 +153,10 @@ def main() -> int:
         for field in ("id", "title", "system", "path"):
             if len(getattr(args, field)) != 1:
                 parser.error("--" + field + " must be provided exactly once")
+    if args.action == "list":
+        for field in ("search", "system"):
+            if getattr(args, field) is not None and len(getattr(args, field)) != 1:
+                parser.error("--" + field + " must be provided exactly once")
     try:
         profiles = load_systems(args.config[0])
         if args.action == "add":
@@ -157,6 +165,9 @@ def main() -> int:
             })
         else:
             games = load_catalog(args.catalog[0], profiles)
+        if args.action == "list" and args.system is not None:
+            if args.system[0] not in {profile.identifier for profile in profiles}:
+                raise ConfigError(f"Unknown system: {args.system[0]}")
         if args.action == "preview":
             game = next((game for game in games if game.identifier == args.game_id), None)
             if game is None:
@@ -166,6 +177,10 @@ def main() -> int:
         parser.error(str(error))
     if args.action == "list":
         for game in games:
+            if args.system is not None and game.system != args.system[0]:
+                continue
+            if args.search is not None and args.search[0].casefold() not in game.title.casefold():
+                continue
             print(f"{game.identifier}\t{game.title}\t{game.system}\t{game.path}")
     elif args.action == "preview":
         print(json.dumps(command))
