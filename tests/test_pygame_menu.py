@@ -11,6 +11,9 @@ from types import SimpleNamespace
 import unittest
 
 
+from synthetic_python import SYNTHETIC_PYTHON
+
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
@@ -95,7 +98,7 @@ class PygameMenuTests(unittest.TestCase):
         )
         config.write_text(
             '[[systems]]\nid = "nds"\nname = "Nintendo DS"\nemulator = "Synthetic"\n'
-            f'command = {json.dumps([sys.executable, "-c", script, "{game}"])}\n',
+            f'command = {json.dumps([SYNTHETIC_PYTHON, "-c", script, "{game}"])}\n',
             encoding="utf-8",
         )
         return config
@@ -183,7 +186,7 @@ class PygameMenuTests(unittest.TestCase):
             config = folder / "profiles.toml"
             config.write_text(
                 '[[systems]]\nid="nds"\nname="Nintendo DS"\nemulator="Fixture"\n'
-                f'command={json.dumps([sys.executable, "-c", script, "{game}"])}\n', encoding="utf-8",
+                f'command={json.dumps([SYNTHETIC_PYTHON, "-c", script, "{game}"])}\n', encoding="utf-8",
             )
             original = (config.read_bytes(), game.read_bytes())
             pygame = FakePygame()

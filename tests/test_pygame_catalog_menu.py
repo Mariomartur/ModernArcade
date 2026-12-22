@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import unittest
 
 from test_pygame_menu import FakePygame, FakeControllers
+from synthetic_python import SYNTHETIC_PYTHON
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -27,10 +28,10 @@ class CatalogWindowTests(unittest.TestCase):
         self.config = self.folder / "profiles.toml"
         self.config.write_text(
             '[[systems]]\nid="nes"\nname="NES"\nemulator="Fixture"\n'
-            f'command={json.dumps([sys.executable, "-c", script, "{game}"])}\n'
+            f'command={json.dumps([SYNTHETIC_PYTHON, "-c", script, "{game}"])}\n'
             '[[systems]]\nid="unused"\nname="Unused"\nemulator="Fixture"\n'
             '[[systems]]\nid="nds"\nname="Nintendo DS"\nemulator="Fixture"\n'
-            f'command={json.dumps([sys.executable, "-c", script, "{game}"])}\n', encoding="utf-8")
+            f'command={json.dumps([SYNTHETIC_PYTHON, "-c", script, "{game}"])}\n', encoding="utf-8")
         self.catalog = self.folder / "catalog.toml"
         self.game = self.folder / "synthetic.bin"
         self.game.write_bytes(b"synthetic fixture")
@@ -88,7 +89,7 @@ class CatalogWindowTests(unittest.TestCase):
         state = run_catalog_window(self.config, self.catalog, p, FakeControllers(p.calls))
         self.assertEqual((state.screen, state.attempted), ("games", True))
         self.assertEqual(json.loads(self.marker.read_text(encoding="utf-8")),
-                         {"argv": [str(self.second.resolve())], "cwd": str(Path(sys.executable).resolve().parent)})
+                         {"argv": [str(self.second.resolve())], "cwd": str(Path(SYNTHETIC_PYTHON).parent)})
         self.assertIn(("Running Second (NES); close the emulator to return.",), p.screen.frames)
         self.assertIn(("Emulator exited with status 7", "Press B to return to games."), p.screen.frames)
         self.assertEqual(p.screen.frames[-1], ("> Third", "One launch attempted; close the window."))

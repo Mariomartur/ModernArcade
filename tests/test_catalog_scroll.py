@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import unittest
 
 from test_pygame_menu import FakeControllers, FakePygame
+from synthetic_python import SYNTHETIC_PYTHON
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -27,7 +28,7 @@ class CatalogScrollTests(unittest.TestCase):
                   f"Path({str(self.marker)!r}).write_text(json.dumps(sys.argv[1:])); sys.exit(7)")
         self.config.write_text("".join(
             f'[[systems]]\nid="s{i}"\nname="System {i}"\nemulator="Fixture"\n'
-            f'command={json.dumps([sys.executable, "-c", script, "{game}"])}\n'
+            f'command={json.dumps([SYNTHETIC_PYTHON, "-c", script, "{game}"])}\n'
             for i in range(systems)), encoding="utf-8")
         self.files = [self.folder / f"fixture_{i}_{j}.bin"
                       for i in range(systems) for j in range(games if i == 0 else 1)]

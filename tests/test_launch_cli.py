@@ -9,6 +9,9 @@ import tempfile
 import unittest
 
 
+from synthetic_python import SYNTHETIC_PYTHON
+
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -68,7 +71,7 @@ class LaunchCommandTests(unittest.TestCase):
                 f"Path({str(marker)!r}).write_text(sys.argv[1] + '|' + str(Path.cwd())); "
                 "print('synthetic emulator finished')"
             )
-            config = write_profile(folder, sys.executable, script)
+            config = write_profile(folder, SYNTHETIC_PYTHON, script)
             original_config = config.read_bytes()
             original_game = game.read_bytes()
 
@@ -83,7 +86,7 @@ class LaunchCommandTests(unittest.TestCase):
             self.assertEqual(launched.returncode, 0, launched.stderr)
             self.assertEqual(launched.stdout, "synthetic emulator finished\n")
             self.assertEqual(launched.stderr, "")
-            self.assertEqual(marker.read_text(), str(game.resolve()) + "|" + str(Path(sys.executable).resolve().parent))
+            self.assertEqual(marker.read_text(), str(game.resolve()) + "|" + str(Path(SYNTHETIC_PYTHON).parent))
             self.assertEqual((config.read_bytes(), game.read_bytes()), (original_config, original_game))
 
     def test_rejects_game_inside_git_worktree_without_starting_emulator(self):
@@ -97,7 +100,7 @@ class LaunchCommandTests(unittest.TestCase):
             game.write_bytes(b"synthetic fixture")
             marker = folder / "started"
             script = f"from pathlib import Path; Path({str(marker)!r}).write_text('started')"
-            config = write_profile(folder, sys.executable, script)
+            config = write_profile(folder, SYNTHETIC_PYTHON, script)
             original = game.read_bytes()
 
             result = run_cli(config, "--system", "nds", "--game", str(game), "--confirm")
@@ -107,7 +110,7 @@ class LaunchCommandTests(unittest.TestCase):
             self.assertFalse(marker.exists())
             self.assertEqual(game.read_bytes(), original)
 
-            config_in_project = write_profile(project, sys.executable, script)
+            config_in_project = write_profile(project, SYNTHETIC_PYTHON, script)
             game_outside = folder / "outside.nds"
             game_outside.write_bytes(b"another synthetic fixture")
             original_config = config_in_project.read_bytes()
@@ -124,7 +127,7 @@ class LaunchCommandTests(unittest.TestCase):
             folder = Path(directory)
             game = folder / "synthetic.nds"
             game.write_bytes(b"synthetic data")
-            config = write_profile(folder, sys.executable, "import sys; print('synthetic failure', file=sys.stderr); sys.exit(7)")
+            config = write_profile(folder, SYNTHETIC_PYTHON, "import sys; print('synthetic failure', file=sys.stderr); sys.exit(7)")
             contents = (config.read_bytes(), game.read_bytes())
 
             result = run_cli(config, "--system", "nds", "--game", str(game), "--confirm")
