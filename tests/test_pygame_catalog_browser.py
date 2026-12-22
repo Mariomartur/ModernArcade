@@ -41,14 +41,14 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual({p.name: p.read_bytes() for p in (self.config, self.catalog, self.game)}, self.before)
         self.assertEqual(set(self.folder.iterdir()), {self.config, self.catalog, self.game})
 
-    def window(self, *buttons, pygame=None):
+    def window(self, *buttons, pygame=None, **filters):
         from retrostation.pygame_catalog_browser import run_browser_window
         pygame = pygame or FakePygame()
         pygame.font = SimpleNamespace(Font=lambda family, size: SimpleNamespace(
             render=lambda text, antialias, color: text, size=lambda text: (len(text) * 4, 36)))
         pygame.batches = [[SimpleNamespace(type=pygame.CONTROLLERBUTTONDOWN, button=b)]
                           for b in buttons] + [[SimpleNamespace(type=pygame.QUIT)]]
-        state = run_browser_window(self.config, self.catalog, pygame, FakeControllers(pygame.calls))
+        state = run_browser_window(self.config, self.catalog, pygame, FakeControllers(pygame.calls), **filters)
         self.unchanged()
         self.assertEqual(pygame.calls, ["pygame.init", "controller.init", "controller.open", "caption",
                                         "controller.close", "controller.quit", "pygame.quit"])
@@ -71,6 +71,69 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(frames[18], frames[11])  # B restores the selected visible game.
         self.assertEqual(frames[19], frames[3])
         self.assertEqual(frames[20], ("> Game 0-0", *[f"  Game 0-{i}" for i in range(1, 6)]))
+
+    def test_title_search_is_literal_casefolded_and_keeps_catalog_order(self):
+        state, frames = self.window(12, search="gAME 0-")
+        self.assertEqual(tuple(game.identifier for game in state.games), tuple(f"g0_{j}" for j in range(8)))
+        self.assertEqual(frames[0], ("> Game 0-0", *[f"  Game 0-{j}" for j in range(1, 6)]))
+        state, _ = self.window(search="")
+        self.assertEqual(len(state.games), 15)
+
+    def test_system_filter_and_search_combine_before_navigation(self):
+        state, frames = self.window(12, 12, 13, 13, system="s2", search="GAME")
+        self.assertEqual(tuple(game.identifier for game in state.games), ("g2_0",))
+        self.assertEqual((state.screen, state.system_index, state.game_index), ("systems", 0, 0))
+        self.assertEqual(frames[0], ("> Game 2-0",))
+        self.assertIn("Game 2-0 (System 2)", frames[1])
+        self.assertEqual(frames[-1], ("> System 2",))
+
+    def test_filter_errors_do_not_initialize_pygame_or_change_data(self):
+        from retrostation.pygame_catalog_browser import run_browser_window
+        from retrostation.profiles import ConfigError
+        for filters, message in (({"system": "S2"}, "Unknown system: S2"),
+                                 ({"search": ".*"}, "No games match the browser filters"),
+                                 ({"system": "s2", "search": "Game 0"}, "No games match the browser filters")):
+            with self.subTest(filters=filters):
+                pygame = FakePygame()
+                with self.assertRaisesRegex(ConfigError, message):
+                    run_browser_window(self.config, self.catalog, pygame,
+                                       FakeControllers(pygame.calls), **filters)
+                self.assertEqual(pygame.calls, [])
+                self.unchanged()
+        original = self.catalog.read_bytes()
+        invalid = original + b'[[games]]\nid="bad"\ntitle="Bad"\nsystem="unknown"\npath="x"\n'
+        self.catalog.write_bytes(invalid)
+        pygame = FakePygame()
+        with self.assertRaisesRegex(ConfigError, "Unknown system: unknown"):
+            run_browser_window(self.config, self.catalog, pygame, FakeControllers(pygame.calls), system="s2")
+        self.assertEqual(pygame.calls, [])
+        self.assertEqual(self.catalog.read_bytes(), invalid)
+        self.catalog.write_bytes(original)
+        self.unchanged()
+
+    def test_filter_cli_validation_and_forwarding(self):
+        from unittest.mock import patch
+        from retrostation.pygame_catalog_browser import main
+        valid = ["browser", "--window", "--config", str(self.config), "--catalog", str(self.catalog)]
+        with patch.object(sys, "argv", valid + ["--search", "Game", "--system", "s2"]), \
+                patch("retrostation.pygame_catalog_browser.run_browser_window") as window:
+            self.assertEqual(main(), 0)
+        window.assert_called_once_with(self.config, self.catalog, search="Game", system="s2")
+        env = dict(os.environ, PYTHONPATH=str(ROOT / "src"), PYTHONDONTWRITEBYTECODE="1")
+        cases = ((["--search", "x", "--search", "y"], "--search must be provided at most once"),
+                 (["--system", "s0", "--system", "s2"], "--system must be provided at most once"),
+                 (["--system", "S2"], "Unknown system: S2"),
+                 (["--search", ".*"], "No games match the browser filters"),
+                 (["--search", "Game", "--system", "s2"],
+                  "pygame-ce is required for --window; use the authorized isolated environment"))
+        for flags, message in cases:
+            with self.subTest(flags=flags):
+                result = subprocess.run([sys.executable, "-S", "-B", "-m", "retrostation.pygame_catalog_browser",
+                                         *valid[1:], *flags], cwd=self.folder, env=env,
+                                        capture_output=True, text=True, check=False)
+                self.assertEqual((result.returncode, result.stdout), (2, ""))
+                self.assertTrue(result.stderr.endswith("error: " + message + "\n"), result.stderr)
+                self.unchanged()
 
     def test_missing_command_is_controlled_preview_and_b_returns(self):
         state, frames = self.window(11, 12, 12, 12, 13)

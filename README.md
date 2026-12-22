@@ -43,6 +43,8 @@ The separate **preview-only catalog browser** opens a controller window without 
 PYTHONPATH=src python3 -B -m retrostation.pygame_catalog_browser --window --config config/examples/profiles.toml --catalog config/examples/catalog.toml
 ```
 
+To open a filtered browser, append `--search "example" --system nes` to the browser command. Both filters are optional and accepted at most once each. They combine with AND: search matches a literal Unicode-casefolded title substring (an empty string matches all titles), and system IDs match configured profiles exactly, including case. Filters retain profile/catalog order and do not change controller navigation. The whole catalog is validated before filtering; an unknown system or no matching games exits with code 2 before pygame starts. Filters are fixed for the window session; there is no on-screen text entry yet.
+
 Supply `--window`, `--config` and `--catalog` exactly once each; this command has no `--game` or `--confirm` option. Systems with games appear in profile order and titles in catalog order. D-pad moves through wrapped six-row lists; A opens games or a **JSON argv preview only**, never a confirmation or launch. On long previews D-pad scrolls wrapped argument lines; B returns to the same game or systems. Missing profile commands show a preview-unavailable message. An empty catalog is refused before the window opens. Selected game paths are not checked or read. This is distinct from the game-free synthetic menu and the opt-in process launcher below.
 
 The synthetic menu still runs independently of pygame-ce and does not open a window or game:
