@@ -15,6 +15,8 @@ from test_pygame_menu import FakeControllers, FakePygame as BasePygame
 class FakePygame(BasePygame):
     KEYDOWN, TEXTINPUT = 3, 4
     K_F2, K_RETURN, K_ESCAPE, K_BACKSPACE, K_DELETE, K_LEFT, K_RIGHT = range(100, 107)
+    K_f, K_F3 = 107, 108
+    CONTROLLER_BUTTON_X, CONTROLLER_BUTTON_Y = 14, 15
 
     def __init__(self):
         super().__init__()
@@ -100,6 +102,83 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(frames[18], frames[11])  # B restores the selected visible game.
         self.assertEqual(frames[19], frames[3])
         self.assertEqual(frames[20], ("> Game 0-0", *[f"  Game 0-{i}" for i in range(1, 6)]))
+
+    def preference_path(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        return Path(temporary.name) / "favorites.json"
+
+    def test_favorite_toggle_persists_reopens_and_keyboard_unmarks(self):
+        from retrostation.favorites import load_favorites
+        path = self.preference_path()
+        _, frames = self.window(12, 14, favorites=path)
+        self.assertIn("> Game 0-0 [*]", frames[-1])
+        self.assertEqual(load_favorites(path, self.catalog), {"g0_0"})
+        _, frames = self.window(12, favorites=path)
+        self.assertIn("> Game 0-0 [*]", frames[-1])
+        self.window(favorites=path, events=[
+            SimpleNamespace(type=FakePygame.CONTROLLERBUTTONDOWN, button=12), key("f")])
+        self.assertEqual(load_favorites(path, self.catalog), set())
+
+    def test_favorites_filter_combines_with_existing_filters_and_can_be_cleared(self):
+        from retrostation.favorites import toggle_favorite
+        path = self.preference_path()
+        for identifier in ("g0_0", "g2_0"):
+            toggle_favorite(path, self.catalog, identifier)
+        state, _ = self.window(favorites=path, search="Game", system="s2", events=[key("F3")])
+        self.assertEqual(tuple(game.identifier for game in state.games), ("g2_0",))
+        state, _ = self.window(15, favorites=path)
+        self.assertEqual(tuple(game.identifier for game in state.games), ("g0_0", "g2_0"))
+        state, _ = self.window(15, 15, favorites=path)
+        self.assertEqual(len(state.games), 15)
+
+    def test_removing_last_visible_favorite_restores_regular_results(self):
+        from retrostation.favorites import toggle_favorite, load_favorites
+        path = self.preference_path()
+        toggle_favorite(path, self.catalog, "g0_0")
+        state, frames = self.window(15, 12, 14, favorites=path)
+        self.assertEqual(len(state.games), 15)
+        self.assertEqual(load_favorites(path, self.catalog), set())
+        self.assertIn("No favorites match. Showing all matches.", frames[-1])
+        state, frames = self.window(15, favorites=path)
+        self.assertEqual(len(state.games), 15)
+        self.assertIn("No favorites match. View unchanged.", frames[-1])
+
+    def test_failed_favorite_save_keeps_visible_and_stored_state(self):
+        from unittest.mock import patch
+        from retrostation.favorites import toggle_favorite, load_favorites
+        path = self.preference_path()
+        toggle_favorite(path, self.catalog, "g0_0")
+        original = path.read_bytes()
+        with patch("retrostation.favorites.os.replace", side_effect=OSError("synthetic full disk")):
+            _, frames = self.window(12, 14, favorites=path)
+        self.assertIn("> Game 0-0 [*]", frames[-1])
+        self.assertIn("Cannot save favorites; previous state kept.", frames[-1])
+        self.assertEqual(path.read_bytes(), original)
+        self.assertEqual(load_favorites(path, self.catalog), {"g0_0"})
+        self.assertEqual(set(path.parent.iterdir()), {path})
+
+    def test_favorites_opt_in_and_preflight_protect_metadata_and_games(self):
+        from retrostation.pygame_catalog_browser import run_browser_window
+        from retrostation.profiles import ConfigError
+        _, frames = self.window(12, 14, 15)
+        self.assertIn("Favorites disabled; use --favorites FILE.", frames[-1])
+        for path in (self.config, self.catalog, self.game):
+            with self.subTest(path=path):
+                pygame = FakePygame()
+                with self.assertRaisesRegex(ConfigError, "separate"):
+                    run_browser_window(self.config, self.catalog, pygame,
+                                       FakeControllers(pygame.calls), favorites=path)
+                self.assertEqual(pygame.calls, [])
+                self.unchanged()
+        path = self.preference_path()
+        path.write_bytes(b"not JSON")
+        pygame = FakePygame()
+        with self.assertRaises(ConfigError):
+            run_browser_window(self.config, self.catalog, pygame,
+                               FakeControllers(pygame.calls), favorites=path)
+        self.assertEqual(pygame.calls, [])
+        self.assertEqual(path.read_bytes(), b"not JSON")
 
     def test_keyboard_edits_unicode_title_and_applies_without_restart(self):
         self.catalog.write_text(self.catalog.read_text(encoding="utf-8").replace("Game 0-0", "Straße"),
@@ -205,16 +284,27 @@ class BrowserTests(unittest.TestCase):
         with patch.object(sys, "argv", valid + ["--search", "Game", "--system", "s2"]), \
                 patch("retrostation.pygame_catalog_browser.run_browser_window") as window:
             self.assertEqual(main(), 0)
-        window.assert_called_once_with(self.config, self.catalog, search="Game", system="s2")
+        window.assert_called_once_with(self.config, self.catalog, search="Game", system="s2", favorites=None)
+        preferences = self.preference_path()
+        with patch.object(sys, "argv", valid + ["--favorites", str(preferences)]), \
+                patch("retrostation.pygame_catalog_browser.run_browser_window") as window:
+            self.assertEqual(main(), 0)
+        window.assert_called_once_with(self.config, self.catalog, search=None, system=None, favorites=preferences)
+        self.assertFalse(preferences.exists())
         help_result = subprocess.run(
             [sys.executable, "-B", "-m", "retrostation.pygame_catalog_browser", "--help"],
             env=dict(os.environ, PYTHONPATH=str(ROOT / "src")),
             capture_output=True, text=True, check=False)
         self.assertEqual((help_result.returncode, help_result.stderr), (0, ""))
-        for hint in ("F2 edits filters", "Delete clears both filters", "Esc/B cancels"):
+        for hint in ("F2 edits filters", "Delete clears both filters", "Esc/B cancels",
+                     "--favorites FILE", "X/F marks a game", "Y/F3 toggles the favorites view"):
             self.assertIn(hint, " ".join(help_result.stdout.split()))
         env = dict(os.environ, PYTHONPATH=str(ROOT / "src"), PYTHONDONTWRITEBYTECODE="1")
-        cases = ((["--search", "x", "--search", "y"], "--search must be provided at most once"),
+        cases = ((["--favorites", str(preferences), "--favorites", str(preferences)],
+                  "--favorites must be provided at most once"),
+                 (["--favorites", str(self.catalog)],
+                  "Favorites must use a separate file from profiles, catalog and games"),
+                 (["--search", "x", "--search", "y"], "--search must be provided at most once"),
                  (["--system", "s0", "--system", "s2"], "--system must be provided at most once"),
                  (["--system", "S2"], "Unknown system: S2"),
                  (["--search", ".*"], "No games match the browser filters"),
