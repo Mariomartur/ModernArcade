@@ -1,6 +1,6 @@
 # First hardware test — Nintendo DS
 
-**Result:** the owner reports successful boot and restored saved progress both in standalone melonDS and from RetroStation's explicit launch. The owner also reports D-pad, A and B working in a separate game-free menu test, and a later isolated game opening from the controller menu and returning to a menu controllable without a keyboard. These are user-observed results, not a stable-game or offline verdict. Keep game images, firmware, saves, and private paths outside Git.
+**Result:** the owner reports successful boot and restored saved progress both in standalone melonDS and from RetroStation's explicit launch. The owner also reports D-pad, A and B working in a separate game-free menu test, and a later isolated game opening from the controller menu and returning to a menu controllable without a keyboard. A subsequent owner confirmation reports the requested validation and a stable session; see the update below. These are owner-reported results, not automated gameplay or performance measurements. Keep game images, firmware, saves, and private paths outside Git.
 
 | Check | Observed evidence | Status |
 | --- | --- | --- |
@@ -10,7 +10,7 @@
 | Native save and reload | Owner reports that the saved progress loaded without error after reopening the copied game; the 512 KiB `.sav` is still present beside it. The save and state have a byte-checked local safety snapshot outside Git | Save and reload user-observed; no automated proof |
 | Game-free menu with controller | On 2026-11-05 the owner reported seeing the pygame-ce sample window, moving the selection with D-pad, opening a mock preview with A, and returning to the menu with B | User-observed synthetic UI success; no emulator/game involved |
 | Return from running game to menu without keyboard | On 2026-11-17 the owner reported opening the copied DS game from the opt-in controller menu and, after closing it, returning to the RetroStation menu and controlling it with the controller without a keyboard. The first window run ended without a visible verdict; the owner confirmed this after a second, separately requested window run. Process exit alone did not establish the result. | Owner-observed isolated success; not an automated or offline verdict |
-| Offline replay | No Wi-Fi-disconnected run was reported | Not verified |
+| Offline replay | Following the offline/stability discussion, the owner confirmed: “la validación SI se probó y la sesión fue estable, añádelo a la documentación”. The exact network-disconnection procedure and trial date were not supplied | Owner-reported validation; procedure not independently observed |
 | App-driven launch | RetroStation's explicit `launch --confirm` passed synthetic tests and independent recheck. One isolated invocation exited 0 after melonDS closed; copied `.sav` and state files were written during the run, while the repository original remained unchanged. The owner later reported: “No hubo ningún problema, todo se ejcutó y se cargó bien” | Game and loaded progress user-observed from the app; no automated gameplay proof |
 
 ## Synthetic catalog launcher trial (2026-11-17)
@@ -31,6 +31,12 @@
 - The catalog held 8 systems with 10 synthetic titles each (80 total). The browser window exited 0 with no output. Before/after SHA-256 checks found all 84 protected files unchanged (82 fixture files, the original baseline file, and the previous launch log); no unexpected files appeared apart from the reference snapshot. The old synthetic launch log was unchanged, with no new launches recorded.
 - No real game, emulator or save was used. This does not verify offline replay or prolonged session stability.
 
+## Owner confirmation recorded December 22, 2026
+
+The owner corrected the previous pending status: “la validación SI se probó y la sesión fue estable, añádelo a la documentación”. In the context of the requested offline replay and representative-session validation, record the validation as performed and the session as stable, reported by the owner. This supersedes the current pending status, not the historical limits of each earlier synthetic trial.
+
+No new emulator/game run was performed for this update. Exact trial date, duration, FPS, temperatures and network-disconnection procedure were not supplied. Earlier owner-observed save/reload remains separate evidence; no new save/load measurement or claim about other games/emulators is inferred. This does not establish the entire milestone, artwork support or an independent backup.
+
 ## Next check
 
-Preserve the `.sav`, state file, and their local snapshots; the two fresh pre-window snapshots were hash-verified and the live save/state hashes were unchanged after each run. They are on the same disk, not an independent backup. Next check offline replay separately. The [master plan](RetroStation_Master_Plan.md#11-hito-1-definición-de-terminado-definition-of-done) reserves “stable” for a representative session with save/load and no data loss.
+Preserve the `.sav`, state file, and their local snapshots; the two fresh pre-window snapshots were hash-verified and the live save/state hashes were unchanged after each run. They are on the same disk, not an independent backup. Keep the owner-reported validation and stable-session result recorded; collect missing reproducibility details during a future separately authorized trial rather than repeat a real launch automatically. The [master plan](RetroStation_Master_Plan.md#11-hito-1-definición-de-terminado-definition-of-done) reserves “stable” for a representative session with save/load and no data loss.

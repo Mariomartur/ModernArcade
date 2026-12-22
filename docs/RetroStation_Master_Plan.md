@@ -1,8 +1,8 @@
 # RetroStation — Documento maestro del proyecto
 
 > **Fuente de conocimiento canónica para los futuros chats y el repositorio.**<br>
-> Versión: **0.2.4** · Fecha de actualización: **17 de noviembre de 2026**<br>
-> Estado: **Regreso desde un juego al menú con mando observado por el propietario en una prueba aislada; uso sin conexión e inventario de seguridad pendientes**<br>
+> Versión: **0.2.5** · Fecha de actualización: **22 de diciembre de 2026**<br>
+> Estado: **Catálogo TOML e interfaz con mando implementados; validación offline/sesión estable reportadas por el propietario; inventario de seguridad y copia independiente pendientes**<br>
 > Mantenimiento: evolucionará con decisiones técnicas, pruebas, incidencias y cambios de alcance.
 
 ---
@@ -100,14 +100,14 @@ Identificadores para referencias en issues, pruebas y commits:
 
 | ID | Requisito | Prioridad | Situación |
 |---|---|---|---|
-| RF-01 | Biblioteca local que detecte e identifique juegos y plataformas | Alta | Por diseñar |
-| RF-02 | Ejecutar juegos con emuladores existentes, con configuración por sistema/juego | Alta | Por probar |
-| RF-03 | Interfaz propia cómoda con navegación mediante DualShock 4 | Alta | Por diseñar y probar |
+| RF-01 | Biblioteca local que detecte e identifique juegos y plataformas | Alta | Catálogo TOML validado y alta manual implementados; detección automática pendiente |
+| RF-02 | Ejecutar juegos con emuladores existentes, con configuración por sistema/juego | Alta | Lanzamiento DS y recarga observados por el propietario; otros emuladores pendientes |
+| RF-03 | Interfaz propia cómoda con navegación mediante DualShock 4 | Alta | Prototipos con mando observados; interfaz definitiva pendiente |
 | RF-04 | Volver a la interfaz propia y cerrar cada emulador sin teclado en el flujo normal | Alta | Observado por el propietario en una prueba DS aislada; otros emuladores no probados |
-| RF-05 | Usar juegos offline después de la preparación | Alta | Por validar |
+| RF-05 | Usar juegos offline después de la preparación | Alta | Validación reportada por el propietario tras la conversación sobre offline/estabilidad; procedimiento de desconexión no detallado |
 | RF-06 | Carátulas y descripciones descargables y cacheadas para uso offline | Alta | Por diseñar |
 | RF-07 | Configurar resolución/controles por título si hace falta | Alta | Por diseñar |
-| RF-08 | Organizar catálogo por sistema, búsqueda, favoritos y filtros | Media | Por diseñar |
+| RF-08 | Organizar catálogo por sistema, búsqueda, favoritos y filtros | Media | Listado CLI y navegador preview con búsqueda/filtro por sistema implementados; favoritos pendientes |
 | RF-09 | Guardados nativos, save states donde sean compatibles, copias de seguridad y restauración | Alta | Por diseñar |
 | RF-10 | Importar nuevos títulos progresivamente sin rehacer la instalación | Alta | Por diseñar |
 | RF-11 | Soporte para dos o más mandos y multijugador local en sistemas compatibles | Media | Por probar |
@@ -184,9 +184,10 @@ Registrar `sistema`, `juego`, `región/versión`, `origen legal`, `emulador + ve
 
 ### Plataforma del primer prototipo y propuestas restantes
 
-- **[CONFIRMADO]** Usar **Windows 11 actual para el primer prototipo no destructivo**; el propietario observó regreso desde un juego al menú con mando en una prueba aislada; uso sin conexión y experiencia estable quedan pendientes. Comparar después Linux generalista mediante prueba LiveUSB/instalación de ensayo o sistema independiente solo con copia verificada y autorización.
+- **[CONFIRMADO]** Usar **Windows 11 actual para el primer prototipo no destructivo**; el propietario observó regreso desde un juego al menú con mando en una prueba aislada y posteriormente confirmó la validación solicitada y una sesión estable, tras la conversación sobre uso sin conexión. No se aportaron duración ni procedimiento de desconexión. Comparar después Linux generalista mediante prueba LiveUSB/instalación de ensayo o sistema independiente solo con copia verificada y autorización.
 - **[CONFIRMADO]** La experiencia unificada será una aplicación propia que utilice emuladores existentes; no se desarrollarán motores de emulación. **[PROPUESTA]** Usar ES-DE, Playnite o RetroBat únicamente como referencias de experiencia y comparación, sin depender de ellos como interfaz principal.
 - **[PROPUESTA]** Aprovechar inicialmente **Python 3.11.9 confirmado en Windows** (sin actualizar por actualizar); SQLite para el catálogo; TOML/YAML para configuración; `pytest` para pruebas cuando haya código; Bash en Linux y PowerShell bajo Windows. Elevar la versión solo si una dependencia concreta lo exige.
+- **[ESTADO ACTUAL, 22-12-2026]** Entorno de desarrollo local `.venv` creado con Python 3.14.5 ya instalado; pruebas sintéticas con `unittest`. No se actualizó Python global. Python 3.11 sigue siendo la versión mínima declarada, sin ejecución actual verificada en esa versión. Catálogo actual TOML; SQLite continúa como propuesta.
 - **[PROPUESTA]** Mantener los ejecutables/emuladores en el SSD interno y guardar biblioteca/medios en la unidad de 2 TB si su salud y velocidad lo permiten. La ubicación definitiva de metadatos y guardados dependerá de pruebas de desconexión, respaldo y portabilidad.
 - **[PROPUESTA]** Repositorio con scripts y configuración, pero **sin juegos, BIOS, firmware, credenciales, partidas privadas ni ficheros grandes**.
 
@@ -233,7 +234,7 @@ Registrar `sistema`, `juego`, `región/versión`, `origen legal`, `emulador + ve
                      └────────────────────────────┘
 ```
 
-**Importante:** el núcleo y la CLI son cortes iniciales de **la aplicación propia**, no su interfaz final. `systems` enumera perfiles y `preview` genera argumentos sin ejecutar procesos; `launch --confirm` inicia un emulador externo desde un perfil privado con archivos fuera de Git. El usuario observó carga de la partida desde la aplicación y, en otra prueba aislada desde el menú con mando, apertura del juego y regreso al menú sin teclado. Esto no acredita una sesión estable ni uso sin conexión. Catálogo SQLite e interfaz definitiva siguen pendientes. Véase la [matriz de pruebas](test-matrix.md).
+**Importante:** el núcleo y la CLI son cortes iniciales de **la aplicación propia**, no su interfaz final. `systems` enumera perfiles y `preview` genera argumentos sin ejecutar procesos; `launch --confirm` inicia un emulador externo desde un perfil privado con archivos fuera de Git. El usuario observó carga de la partida desde la aplicación y, en otra prueba aislada desde el menú con mando, apertura del juego y regreso al menú sin teclado. El propietario confirmó posteriormente que la validación solicitada se probó y la sesión fue estable; se registra como evidencia reportada, no como medición automatizada. Ya existen catálogo TOML, alta manual, búsqueda y filtros, además del navegador de solo preview. Catálogo SQLite e interfaz definitiva siguen pendientes. Véase la [matriz de pruebas](test-matrix.md).
 
 ### Separación de responsabilidades
 
@@ -286,7 +287,7 @@ Guardar copias críticas en **otro soporte distinto** del que aloja los original
 
 | Enfoque | Ventajas | Riesgos / costes de aprendizaje | Estado |
 |---|---|---|---|
-| Windows 11 + RetroStation + emuladores | No destructivo, acceso inmediato a drivers y software | Integración de otros emuladores, uso offline y sesión estable por validar | Primer prototipo elegido; regreso desde un juego al menú con mando observado en prueba aislada |
+| Windows 11 + RetroStation + emuladores | No destructivo, acceso inmediato a drivers y software | Integración de otros emuladores y reproducibilidad detallada pendientes; validación offline/estabilidad reportadas por el propietario | Primer prototipo elegido; regreso desde un juego al menú con mando observado en prueba aislada |
 | Windows 11 + ES-DE / Playnite / RetroBat | Referencias de experiencia, no aplicación objetivo | No prueban por sí solas la interfaz propia | Comparación opcional |
 | Linux generalista + RetroStation + emuladores | Aprendizaje Linux, Bash, proyecto portable | Drivers NVIDIA híbridos, mandos, permisos, particionado, montaje | Preferencia del usuario, por validar |
 | Batocera en soporte separado | Banco de pruebas de experiencia consola | No sustituye el desarrollo de RetroStation | Alternativa de evaluación |
@@ -429,7 +430,7 @@ git commit -m "docs: inicializar proyecto RetroStation"
 
 ### S0-04 — ADR-001 Sistema operativo y plataforma de prueba [PROTOTIPO WINDOWS ELEGIDO; SO FINAL PENDIENTE]
 
-El propietario eligió Windows 11 actual para el **primer prototipo**, sin cambios de sistema o particiones. La decisión puede ser distinta del **SO final**; el propietario observó el regreso desde un juego DS al menú con mando en una prueba aislada, pero faltan uso sin conexión y copia independiente antes de experimentar con otro sistema.
+El propietario eligió Windows 11 actual para el **primer prototipo**, sin cambios de sistema o particiones. La decisión puede ser distinta del **SO final**; el propietario observó el regreso desde un juego DS al menú con mando en una prueba aislada, y posteriormente confirmó la validación solicitada y una sesión estable; la copia independiente sigue pendiente antes de experimentar con otro sistema.
 
 ### S0-05 — Selección de juego de prueba libre/propio [PENDIENTE]
 
@@ -446,7 +447,7 @@ Identificar un título que se pueda usar legalmente y que ofrezca un camino simp
 | GitHub | Estado de publicación y visibilidad no verificado | confirmar decisión sobre licencia y visibilidad antes de publicar |
 | ADR-001 | Windows 11 elegido para el primer prototipo; biblioteca de interfaz y SO final abiertos | [decisión](decisions/ADR-001-platform-and-frontend.md) |
 | Prueba DS aislada | Arranque y partida cargada observados por el usuario tanto en melonDS independiente como desde RetroStation; no equivale al hito 1 | [matriz de pruebas](test-matrix.md) |
-| Primera prueba con mando | Menú ficticio observado con cruceta, A y B; prueba posterior con juego DS aislado y regreso al menú con mando observados por el propietario | uso offline pendiente |
+| Primera prueba con mando | Menú ficticio observado con cruceta, A y B; prueba posterior con juego DS aislado y regreso al menú con mando observados por el propietario | validación offline/estabilidad reportadas posteriormente; detalles en la matriz |
 
 ---
 
@@ -562,7 +563,7 @@ Cómo validar / revertir:
 
 ## 15. Guía para el siguiente chat / instrucciones de colaboración
 
-> Estoy desarrollando **RetroStation**, una aplicación propia en Python que unifica emuladores existentes de varias consolas; el ASUS ROG Strix G es el primer equipo de prueba, no el único objetivo. Lee este documento entero y trabaja desde las decisiones y estados ya registrados. El núcleo Python, la previsualización y el lanzamiento explícito `launch --confirm` ya existen; el usuario observó navegación con mando en un menú pygame-ce y, en una prueba aislada posterior, apertura de un juego DS y regreso al menú controlable con el mando sin teclado. Las pruebas actuales no completan el hito de uso sin conexión ni acreditan una sesión estable. Continúa con la biblioteca y la interfaz propia controlable por mando en cortes verificables. Desarrolla los cortes que autorice y explica sus fundamentos para que pueda aprender y revisarlos; no presupongas la tecnología de interfaz definitiva ni el SO final. Mantén Git y la documentación desde el primer día. No cambies ni formatees el SO, ni muevas mis datos, ni publiques el repositorio sin autorización. Prioriza estabilidad, uso offline, mando, biblioteca local y coste cero. Si hay dudas técnicas, verifica fuentes oficiales actuales. Completa Sprint 0 de hardware/seguridad antes de experimentar con sistemas operativos o instalaciones reales; el desarrollo del núcleo seguro puede avanzar en paralelo.
+> Estoy desarrollando **RetroStation**, una aplicación propia en Python que unifica emuladores existentes de varias consolas; el ASUS ROG Strix G es el primer equipo de prueba, no el único objetivo. Lee este documento entero y trabaja desde las decisiones y estados ya registrados. El núcleo Python, la previsualización y el lanzamiento explícito `launch --confirm` ya existen; el usuario observó navegación con mando en un menú pygame-ce y, en una prueba aislada posterior, apertura de un juego DS y regreso al menú controlable con el mando sin teclado. El propietario confirmó posteriormente que la validación solicitada se probó y la sesión fue estable, en el contexto de la conversación sobre offline/estabilidad; no se aportaron duración, FPS ni procedimiento de desconexión. No repetir pruebas reales sin autorización separada. El catálogo TOML, alta manual, búsqueda y filtros CLI/navegador preview ya existen. El hito completo sigue abierto, entre otros motivos por las carátulas pendientes. Continúa con la biblioteca y la interfaz propia controlable por mando en cortes verificables. Desarrolla los cortes que autorice y explica sus fundamentos para que pueda aprender y revisarlos; no presupongas la tecnología de interfaz definitiva ni el SO final. Mantén Git y la documentación desde el primer día. No cambies ni formatees el SO, ni muevas mis datos, ni publiques el repositorio sin autorización. Prioriza estabilidad, uso offline, mando, biblioteca local y coste cero. Si hay dudas técnicas, verifica fuentes oficiales actuales. Completa Sprint 0 de hardware/seguridad antes de experimentar con sistemas operativos o instalaciones reales; el desarrollo del núcleo seguro puede avanzar en paralelo.
 
 ---
 
@@ -599,6 +600,7 @@ Son enlaces a documentación/proyectos, no una lista de software ya instalado ni
 | 0.2.2 | 2026-11-04 | El propietario eligió Windows 11 actual como plataforma del primer prototipo, sin decidir la biblioteca de interfaz ni el SO final | Evaluar interfaz con mando y completar comprobaciones de retorno al menú, uso sin conexión y copia independiente antes de cambios del sistema |
 | 0.2.3 | 2026-11-05 | El propietario confirmó cruceta, A y B en la ventana ficticia de pygame-ce bajo Windows; el menú no abrió un emulador ni juego | Probar regreso al menú desde un juego real y repetición sin conexión por separado; verificar respaldo independiente antes de cambios del sistema |
 | 0.2.4 | 2026-11-17 | El propietario confirmó apertura de un juego DS aislado desde el menú y regreso al menú controlable con mando sin teclado; dos copias locales previas de guardado/estado se verificaron por hash y no cambiaron en las pruebas | Verificar repetición sin conexión, sesión representativa y respaldo independiente antes de cambios del sistema |
+| 0.2.5 | 2026-12-22 (registro, no fecha del ensayo) | El propietario corrigió el estado pendiente: «la validación SI se probó y la sesión fue estable, añádelo a la documentación»; se registra la validación solicitada y estabilidad como reportadas, sin inventar mediciones. Catálogo TOML y filtros existentes reflejados; entorno local Python 3.14.5 aislado | Cerrar filtros/documentación; conservar pendientes de carátulas, inventario seguro y respaldo independiente |
 
 ### Último estado comprobado
 
@@ -616,7 +618,8 @@ Son enlaces a documentación/proyectos, no una lista de software ya instalado ni
 - [ ] Protección de datos contrastada.
 - [x] Windows 11 actual elegido como plataforma del primer prototipo; no determina el SO final.
 - [x] Navegación con mando en vista ficticia y regreso al menú desde un juego DS aislado observados por el propietario; otros emuladores no probados.
-- [ ] Biblioteca de interfaz definitiva evaluada; uso sin conexión no verificado.
-- [ ] Primer juego ejecutado desde la aplicación propia con mando y sin Internet; la prueba con mando se hizo sin verificar desconexión de red.
+- [ ] Biblioteca de interfaz definitiva evaluada; pygame-ce sigue siendo candidato de prototipo.
+- [x] Validación solicitada y sesión estable reportadas por el propietario tras la conversación sobre uso offline; procedimiento de desconexión y duración no detallados. Véase la matriz de pruebas.
+- [x] Catálogo TOML, alta manual, búsqueda y filtros CLI/navegador preview implementados; SQLite, favoritos y carátulas pendientes.
 
 **Próximo mensaje de trabajo sugerido:** «Continúa el núcleo de la aplicación RetroStation desde `odd/tasks/retrostation-app-foundation.md`; en paralelo completa el inventario seguro de Sprint 0 (unidad externa, mando y copia de seguridad) sin instalar software ni mover datos hasta validar la estrategia».
