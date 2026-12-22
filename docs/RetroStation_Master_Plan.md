@@ -107,7 +107,7 @@ Identificadores para referencias en issues, pruebas y commits:
 | RF-05 | Usar juegos offline después de la preparación | Alta | Validación reportada por el propietario tras la conversación sobre offline/estabilidad; procedimiento de desconexión no detallado |
 | RF-06 | Carátulas y descripciones descargables y cacheadas para uso offline | Alta | Por diseñar |
 | RF-07 | Configurar resolución/controles por título si hace falta | Alta | Por diseñar |
-| RF-08 | Organizar catálogo por sistema, búsqueda, favoritos y filtros | Media | Listado CLI y navegador preview con búsqueda/filtro por sistema implementados; favoritos pendientes |
+| RF-08 | Organizar catálogo por sistema, búsqueda, favoritos y filtros | Media | Listado CLI y navegador preview con búsqueda/filtro por sistema implementados; favoritos persistentes por catálogo opcionales en el navegador (--favorites FILE) |
 | RF-09 | Guardados nativos, save states donde sean compatibles, copias de seguridad y restauración | Alta | Por diseñar |
 | RF-10 | Importar nuevos títulos progresivamente sin rehacer la instalación | Alta | Por diseñar |
 | RF-11 | Soporte para dos o más mandos y multijugador local en sistemas compatibles | Media | Por probar |
@@ -620,6 +620,6 @@ Son enlaces a documentación/proyectos, no una lista de software ya instalado ni
 - [x] Navegación con mando en vista ficticia y regreso al menú desde un juego DS aislado observados por el propietario; otros emuladores no probados.
 - [ ] Biblioteca de interfaz definitiva evaluada; pygame-ce sigue siendo candidato de prototipo.
 - [x] Validación solicitada y sesión estable reportadas por el propietario tras la conversación sobre uso offline; procedimiento de desconexión y duración no detallados. Véase la matriz de pruebas.
-- [x] Catálogo TOML, alta manual, búsqueda y filtros CLI/navegador preview implementados; SQLite, favoritos y carátulas pendientes.
+- [x] Catálogo TOML, alta manual, búsqueda y filtros CLI/navegador preview implementados; favoritos persistentes por catálogo opcionales en el navegador preview. SQLite y carátulas pendientes; búsqueda de texto con mando investigada, todavía no implementada.
 
 **Próximo mensaje de trabajo sugerido:** «Continúa el núcleo de la aplicación RetroStation desde `odd/tasks/retrostation-app-foundation.md`; en paralelo completa el inventario seguro de Sprint 0 (unidad externa, mando y copia de seguridad) sin instalar software ni mover datos hasta validar la estrategia».
