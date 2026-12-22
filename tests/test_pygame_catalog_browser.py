@@ -9,7 +9,33 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 
-from test_pygame_menu import FakeControllers, FakePygame
+from test_pygame_menu import FakeControllers, FakePygame as BasePygame
+
+
+class FakePygame(BasePygame):
+    KEYDOWN, TEXTINPUT = 3, 4
+    K_F2, K_RETURN, K_ESCAPE, K_BACKSPACE, K_DELETE, K_LEFT, K_RIGHT = range(100, 107)
+
+    def __init__(self):
+        super().__init__()
+        self.text_calls = []
+        self.captions = []
+        self.key = SimpleNamespace(
+            start_text_input=lambda: self.text_calls.append("start"),
+            stop_text_input=lambda: self.text_calls.append("stop"))
+        self.display.set_caption = self.caption
+
+    def caption(self, title):
+        self.calls.append("caption")
+        self.captions.append(title)
+
+
+def key(name):
+    return SimpleNamespace(type=FakePygame.KEYDOWN, key=getattr(FakePygame, "K_" + name))
+
+
+def text(value):
+    return SimpleNamespace(type=FakePygame.TEXTINPUT, text=value)
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -41,17 +67,20 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual({p.name: p.read_bytes() for p in (self.config, self.catalog, self.game)}, self.before)
         self.assertEqual(set(self.folder.iterdir()), {self.config, self.catalog, self.game})
 
-    def window(self, *buttons, pygame=None, **filters):
+    def window(self, *buttons, pygame=None, events=None, **filters):
         from retrostation.pygame_catalog_browser import run_browser_window
         pygame = pygame or FakePygame()
         pygame.font = SimpleNamespace(Font=lambda family, size: SimpleNamespace(
             render=lambda text, antialias, color: text, size=lambda text: (len(text) * 4, 36)))
-        pygame.batches = [[SimpleNamespace(type=pygame.CONTROLLERBUTTONDOWN, button=b)]
-                          for b in buttons] + [[SimpleNamespace(type=pygame.QUIT)]]
+        inputs = events if events is not None else [
+            SimpleNamespace(type=pygame.CONTROLLERBUTTONDOWN, button=b) for b in buttons]
+        pygame.batches = [[event] for event in inputs] + [[SimpleNamespace(type=pygame.QUIT)]]
         state = run_browser_window(self.config, self.catalog, pygame, FakeControllers(pygame.calls), **filters)
         self.unchanged()
-        self.assertEqual(pygame.calls, ["pygame.init", "controller.init", "controller.open", "caption",
-                                        "controller.close", "controller.quit", "pygame.quit"])
+        self.assertEqual([call for call in pygame.calls if call != "caption"],
+                         ["pygame.init", "controller.init", "controller.open",
+                          "controller.close", "controller.quit", "pygame.quit"])
+        self.assertTrue(pygame.captions)
         return state, pygame.screen.frames
 
     def test_wrap_scroll_and_return_to_same_visible_game_without_launch(self):
@@ -71,6 +100,64 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(frames[18], frames[11])  # B restores the selected visible game.
         self.assertEqual(frames[19], frames[3])
         self.assertEqual(frames[20], ("> Game 0-0", *[f"  Game 0-{i}" for i in range(1, 6)]))
+
+    def test_keyboard_edits_unicode_title_and_applies_without_restart(self):
+        self.catalog.write_text(self.catalog.read_text(encoding="utf-8").replace("Game 0-0", "Straße"),
+                                encoding="utf-8")
+        self.before["catalog.toml"] = self.catalog.read_bytes()
+        pygame = FakePygame()
+        state, frames = self.window(pygame=pygame, events=[
+            key("F2"), text("STRASSE!"), key("BACKSPACE"), key("RETURN")])
+        self.assertEqual(tuple(game.identifier for game in state.games), ("g0_0",))
+        self.assertEqual((state.screen, state.system_index, state.game_index), ("systems", 0, 0))
+        self.assertIn("Title: STRASSE", frames[2])
+        self.assertEqual(pygame.calls.count("pygame.init"), 1)
+        self.assertEqual(pygame.text_calls, ["start", "stop"])
+        self.assertIn("F2", pygame.captions[-1])
+        self.assertIn("STRASSE", pygame.captions[-1])
+
+    def test_keyboard_system_filter_combines_with_title_and_wraps(self):
+        pygame = FakePygame()
+        state, frames = self.window(pygame=pygame, search="Game 7", events=[
+            key("F2"), key("LEFT"), key("RETURN")])
+        self.assertEqual(tuple(game.identifier for game in state.games), ("g7_0",))
+        self.assertEqual(tuple(profile.identifier for profile in state.systems), ("s7",))
+        self.assertIn("System: System 7", frames[1])
+        state, _ = self.window(system="s7", events=[key("F2"), key("RIGHT"), key("RETURN")])
+        self.assertEqual(len(state.games), 15)
+
+    def test_keyboard_clear_restores_entire_catalog_in_same_window(self):
+        state, frames = self.window(search="Game 0", system="s0", events=[
+            key("F2"), key("DELETE"), key("RETURN")])
+        self.assertEqual(len(state.games), 15)
+        self.assertEqual(len(state.systems), 8)
+        self.assertIn("Title: ", frames[1])
+        self.assertIn("System: All systems", frames[1])
+
+    def test_keyboard_cancel_preserves_preview_and_applied_filters(self):
+        controller = lambda button: SimpleNamespace(type=FakePygame.CONTROLLERBUTTONDOWN, button=button)
+        for cancel in (key("ESCAPE"), controller(13)):
+            with self.subTest(cancel=cancel):
+                pygame = FakePygame()
+                state, frames = self.window(pygame=pygame, search="Game 0", system="s0", events=[
+                    controller(12), controller(11), controller(12),
+                    key("F2"), key("DELETE"), text("not a title"), cancel])
+                self.assertEqual((state.screen, state.game_index), ("preview", 1))
+                self.assertEqual(len(state.games), 8)
+                self.assertEqual(frames[2], frames[-1])
+                self.assertEqual(pygame.text_calls, ["start", "stop"])
+
+    def test_keyboard_no_match_is_recoverable_without_mutation_or_launch(self):
+        pygame = FakePygame()
+        state, frames = self.window(pygame=pygame, events=[
+            key("F2"), text(".*"), key("RETURN"), key("DELETE"), key("RETURN")])
+        self.assertIn("No matches. Edit or Delete to clear.", frames[2])
+        self.assertEqual(len(state.games), 15)
+        self.assertEqual(pygame.text_calls, ["start", "stop"])
+        # Closing the window while editing must also release text input.
+        pygame = FakePygame()
+        self.window(pygame=pygame, events=[key("F2"), text("unfinished")])
+        self.assertEqual(pygame.text_calls, ["start", "stop"])
 
     def test_title_search_is_literal_casefolded_and_keeps_catalog_order(self):
         state, frames = self.window(12, search="gAME 0-")
@@ -119,6 +206,13 @@ class BrowserTests(unittest.TestCase):
                 patch("retrostation.pygame_catalog_browser.run_browser_window") as window:
             self.assertEqual(main(), 0)
         window.assert_called_once_with(self.config, self.catalog, search="Game", system="s2")
+        help_result = subprocess.run(
+            [sys.executable, "-B", "-m", "retrostation.pygame_catalog_browser", "--help"],
+            env=dict(os.environ, PYTHONPATH=str(ROOT / "src")),
+            capture_output=True, text=True, check=False)
+        self.assertEqual((help_result.returncode, help_result.stderr), (0, ""))
+        for hint in ("F2 edits filters", "Delete clears both filters", "Esc/B cancels"):
+            self.assertIn(hint, " ".join(help_result.stdout.split()))
         env = dict(os.environ, PYTHONPATH=str(ROOT / "src"), PYTHONDONTWRITEBYTECODE="1")
         cases = ((["--search", "x", "--search", "y"], "--search must be provided at most once"),
                  (["--system", "s0", "--system", "s2"], "--system must be provided at most once"),

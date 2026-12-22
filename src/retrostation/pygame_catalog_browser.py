@@ -26,18 +26,24 @@ def run_browser_window(config: Path, catalog: Path, pygame_module=None, controll
                        *, search: str | None = None, system: str | None = None):
     """Validate metadata before pygame import; never open or check selected game files."""
     profiles = load_systems(config)
-    games = load_catalog(catalog, profiles)
+    all_games = load_catalog(catalog, profiles)
     if system is not None and system not in {profile.identifier for profile in profiles}:
         raise ConfigError(f"Unknown system: {system}")
-    if not games:
+    if not all_games:
         raise ConfigError("Catalog requires at least one game")
-    if search is not None or system is not None:
-        games = tuple(game for game in games
-                      if (system is None or game.system == system)
-                      and (search is None or search.casefold() in game.title.casefold()))
-        if not games:
-            raise ConfigError("No games match the browser filters")
+
+    def matching_games(title, identifier):
+        return tuple(game for game in all_games
+                     if (identifier is None or game.system == identifier)
+                     and (title is None or title.casefold() in game.title.casefold()))
+
+    games = matching_games(search, system)
+    if not games:
+        raise ConfigError("No games match the browser filters")
     state = initial_state(profiles, games)
+    system_ids = (None, *(profile.identifier for profile in profiles))
+    draft = None
+    filter_error = ""
     if pygame_module is None:
         import pygame as pygame_module
     if controller_module is None:
@@ -52,16 +58,40 @@ def run_browser_window(config: Path, catalog: Path, pygame_module=None, controll
                 if controller_module.is_controller(index):
                     opened.append(controller_module.Controller(index))
             screen = pygame_module.display.set_mode((640, 360))
-            pygame_module.display.set_caption("RetroStation catalog browser - preview only")
+            def update_caption():
+                title = (search or "All titles")[:40]
+                pygame_module.display.set_caption(
+                    f"RetroStation - preview only | F2: filters | {len(games)} games | "
+                    f"Title: {title} | System: {system or 'All systems'}")
+
+            update_caption()
             font = pygame_module.font.Font(None, 36)
             clock = pygame_module.time.Clock()
 
             def preview_lines():
                 return wrap_text(state.preview, font)
 
+            def field_line(label, value):
+                prefix = f"{label}: "
+                if font.size(prefix + value)[0] <= 592:
+                    return prefix + value
+                while value and font.size(prefix + "..." + value)[0] > 592:
+                    value = value[1:]
+                return prefix + "..." + value
+
             def draw():
                 screen.fill((20, 24, 32))
-                if state.screen == "preview":
+                if draft is not None:
+                    name = next((profile.name for profile in profiles
+                                 if profile.identifier == draft["system"]), "All systems")
+                    lines = ("FILTERS - PREVIEW ONLY",
+                             field_line("Title", draft["search"]), field_line("System", name),
+                             "Type title; Backspace erases",
+                             "Left/Right: system; Delete: reset",
+                             "Enter/A: apply; Esc/B: cancel")
+                    if filter_error:
+                        lines += (filter_error,)
+                elif state.screen == "preview":
                     game = state.selected_games[state.game_index]
                     system = state.systems[state.system_index]
                     lines = ("PREVIEW ONLY - NO LAUNCH", f"{game.title} ({system.name})",
@@ -78,7 +108,44 @@ def run_browser_window(config: Path, catalog: Path, pygame_module=None, controll
                     if event.type == pygame_module.QUIT:
                         running = False
                         break
+                    if (draft is None and event.type == pygame_module.KEYDOWN
+                            and event.key == pygame_module.K_F2):
+                        draft = {"search": search or "", "system": system}
+                        filter_error = ""
+                        pygame_module.key.start_text_input()
+                        continue
                     action = controller_action(event, pygame_module)
+                    if draft is not None:
+                        pressed = event.key if event.type == pygame_module.KEYDOWN else None
+                        if event.type == pygame_module.TEXTINPUT:
+                            draft["search"] += event.text
+                            filter_error = ""
+                        elif pressed == pygame_module.K_BACKSPACE:
+                            draft["search"] = draft["search"][:-1]
+                            filter_error = ""
+                        elif pressed == pygame_module.K_DELETE:
+                            draft = {"search": "", "system": None}
+                            filter_error = ""
+                        elif pressed in (pygame_module.K_LEFT, pygame_module.K_RIGHT):
+                            step = -1 if pressed == pygame_module.K_LEFT else 1
+                            index = (system_ids.index(draft["system"]) + step) % len(system_ids)
+                            draft["system"] = system_ids[index]
+                            filter_error = ""
+                        elif pressed == pygame_module.K_ESCAPE or action == "back":
+                            draft = None
+                            pygame_module.key.stop_text_input()
+                        elif pressed == pygame_module.K_RETURN or action == "select":
+                            matches = matching_games(draft["search"], draft["system"])
+                            if not matches:
+                                filter_error = "No matches. Edit or Delete to clear."
+                            else:
+                                search, system = draft["search"], draft["system"]
+                                games = matches
+                                state = initial_state(profiles, games)
+                                draft = None
+                                pygame_module.key.stop_text_input()
+                                update_caption()
+                        continue
                     if action is not None:
                         count = len(preview_lines()) if state.screen == "preview" else 0
                         state = advance_browser(state, action, count)
@@ -88,6 +155,8 @@ def run_browser_window(config: Path, catalog: Path, pygame_module=None, controll
                 clock.tick(30)
             return state
         finally:
+            if draft is not None:
+                pygame_module.key.stop_text_input()
             for device in opened:
                 device.quit()
             controller_module.quit()
@@ -102,6 +171,9 @@ def main() -> int:
                "Optional --search TEXT and --system ID occur at most once each and combine with AND. "
                "Search is a literal Unicode casefolded title substring; system IDs match exactly. "
                "An empty result is refused before opening a window. "
+               "F2 edits filters: type a title, Left/Right changes system, Backspace erases, "
+               "Delete clears both filters, Enter/A applies, Esc/B cancels. "
+               "Applying returns to the first system; no matches keeps the editor open. "
                "D-pad navigates (including wrapped preview lines); A selects/previews; B returns. "
                "Games need not exist; this command cannot start an emulator.",
     )
