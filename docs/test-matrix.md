@@ -37,6 +37,11 @@ The owner corrected the previous pending status: “la validación SI se probó 
 
 No new emulator/game run was performed for this update. Exact trial date, duration, FPS, temperatures and network-disconnection procedure were not supplied. Earlier owner-observed save/reload remains separate evidence; no new save/load measurement or claim about other games/emulators is inferred. This does not establish the entire milestone, artwork support or an independent backup.
 
+## Game-free catalog browser keyboard trial (recorded December 30, 2026; trial date not supplied)
+
+- In an actual pygame-ce window with a DualShock 4, the owner observed opening the on-screen search keyboard, typing, applying and cancelling; later confirmed the title draft was blank on reopening and the controls legible. The owner now confirms □ Square and △ Triangle look good in the window and all controls work.
+- Apply returns to filtered systems; Cross selects a system to list matching games for JSON argv preview only. This browser trial did not launch a game or emulator. Window exit code alone is not proof of controller behavior; no duration or performance measurements were supplied.
+
 ## Next check
 
 Preserve the `.sav`, state file, and their local snapshots; the two fresh pre-window snapshots were hash-verified and the live save/state hashes were unchanged after each run. They are on the same disk, not an independent backup. Keep the owner-reported validation and stable-session result recorded; collect missing reproducibility details during a future separately authorized trial rather than repeat a real launch automatically. The [master plan](RetroStation_Master_Plan.md#11-hito-1-definición-de-terminado-definition-of-done) reserves “stable” for a representative session with save/load and no data loss.

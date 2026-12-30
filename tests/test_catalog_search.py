@@ -78,6 +78,16 @@ class CatalogSearchTests(unittest.TestCase):
         self.success(self.row("three", "alpha beta", "nes"), "--search", "a beta")
         self.success("", "--search", " alpha")
 
+    def test_title_search_ignores_composed_and_decomposed_accents(self):
+        self.catalog.write_text(self.catalog.read_text(encoding="utf-8").replace(
+            "Straße [1]", "Pokémon Ñ [1]"), encoding="utf-8")
+        for query in ("pokemon n", "POKÉMON Ñ", "Poke\u0301mon N\u0303"):
+            with self.subTest(query=query):
+                self.success(self.row("one", "Pokémon Ñ [1]", "nes"), "--search", query)
+        self.catalog.write_text(self.catalog.read_text(encoding="utf-8").replace(
+            "Pokémon", "Poke\u0301mon"), encoding="utf-8")
+        self.success(self.row("one", "Poke\u0301mon Ñ [1]", "nes"), "--search", "POKEMON")
+
     def test_system_and_combined_filters_and_empty_results(self):
         self.success(self.row("one", "Straße [1]", "nes")
                      + self.row("three", "alpha beta", "nes"), "--system", "nes")

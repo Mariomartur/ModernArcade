@@ -9,6 +9,11 @@ from .catalog_browser import advance_browser, initial_state, list_lines
 from .favorites import load_favorites, toggle_favorite
 from .pygame_input import controller_action
 from .profiles import ConfigError, load_systems
+from .search import title_matches
+
+
+KEYBOARD_ROWS = (tuple("ABCDEFGHIJ"), tuple("KLMNÑOPQRS"), tuple("TUVWXYZ012"),
+                 tuple("3456789"), ("Space", "Erase", "Clear", "Apply", "Cancel"))
 
 
 def wrap_text(text: str, font: object, width: int = 592) -> tuple[str, ...]:
@@ -48,7 +53,7 @@ def run_browser_window(config: Path, catalog: Path, pygame_module=None, controll
     def matching_games(title, identifier):
         return tuple(game for game in all_games
                      if (identifier is None or game.system == identifier)
-                     and (title is None or title.casefold() in game.title.casefold())
+                     and title_matches(game.title, title)
                      and (not favorites_only or game.identifier in favorite_ids))
 
     games = matching_games(search, system)
@@ -57,6 +62,8 @@ def run_browser_window(config: Path, catalog: Path, pygame_module=None, controll
     state = initial_state(profiles, games)
     system_ids = (None, *(profile.identifier for profile in profiles))
     draft = None
+    keyboard_mode = False
+    keyboard_row = keyboard_column = 0
     filter_error = ""
     if pygame_module is None:
         import pygame as pygame_module
@@ -75,36 +82,77 @@ def run_browser_window(config: Path, catalog: Path, pygame_module=None, controll
             def update_caption():
                 title = (search or "All titles")[:40]
                 pygame_module.display.set_caption(
-                    f"RetroStation - preview only | F2: filters | {len(games)} games | "
+                    f"RetroStation - preview only | Start/F2: filters | {len(games)} games | "
                     f"Title: {title} | System: {system or 'All systems'}"
-                    + (f" | X/F: mark | Y/F3: {'Favorites only' if favorites_only else 'All games'}"
+                    + (f" | Square/F: mark | Triangle/F3: {'Favorites only' if favorites_only else 'All games'}"
                        if favorites is not None else ""))
 
             update_caption()
             font = pygame_module.font.Font(None, 36)
+            keyboard_font = pygame_module.font.Font(None, 24)
             clock = pygame_module.time.Clock()
 
             def preview_lines():
                 return wrap_text(state.preview, font)
 
-            def field_line(label, value):
+            def field_line(label, value, face=font):
                 prefix = f"{label}: "
-                if font.size(prefix + value)[0] <= 592:
+                if face.size(prefix + value)[0] <= 592:
                     return prefix + value
-                while value and font.size(prefix + "..." + value)[0] > 592:
+                while value and face.size(prefix + "..." + value)[0] > 592:
                     value = value[1:]
                 return prefix + "..." + value
+
+            def draw_keyboard_hint():
+                color = (240, 240, 240)
+                x, y = 24, 100
+
+                def text_run(label):
+                    nonlocal x
+                    screen.blit(keyboard_font.render(label, True, color), (x, y))
+                    x += keyboard_font.size(label)[0]
+
+                text_run("D-pad: move; X: key; O: cancel; ")
+                pygame_module.draw.lines(screen, color, True,
+                                         ((x + 2, y + 3), (x + 14, y + 3),
+                                          (x + 14, y + 15), (x + 2, y + 15)), 2)
+                x += 18
+                text_run(": erase; ")
+                pygame_module.draw.lines(screen, color, True,
+                                         ((x + 2, y + 15), (x + 8, y + 3), (x + 14, y + 15)), 2)
+                x += 18
+                text_run(": system")
 
             def draw():
                 screen.fill((20, 24, 32))
                 if draft is not None:
                     name = next((profile.name for profile in profiles
                                  if profile.identifier == draft["system"]), "All systems")
+                    if keyboard_mode:
+                        lines = ("FILTERS - PREVIEW ONLY",
+                                 field_line("Title", draft["search"], keyboard_font),
+                                 field_line("System", name, keyboard_font))
+                        for index, line in enumerate(lines):
+                            screen.blit(keyboard_font.render(line, True, (240, 240, 240)),
+                                        (24, 16 + 28 * index))
+                        draw_keyboard_hint()
+                        for row, keys in enumerate(KEYBOARD_ROWS):
+                            spacing = 114 if row == len(KEYBOARD_ROWS) - 1 else 56
+                            for column, label in enumerate(keys):
+                                focused = (row, column) == (keyboard_row, keyboard_column)
+                                label = f"[{label}]" if focused else label
+                                screen.blit(keyboard_font.render(label, True, (240, 240, 240)),
+                                            (24 + spacing * column, 140 + 32 * row))
+                        if filter_error:
+                            screen.blit(keyboard_font.render(filter_error, True, (255, 210, 110)),
+                                        (24, 312))
+                        pygame_module.display.flip()
+                        return
                     lines = ("FILTERS - PREVIEW ONLY",
                              field_line("Title", draft["search"]), field_line("System", name),
                              "Type title; Backspace erases",
                              "Left/Right: system; Delete: reset",
-                             "Enter/A: apply; Esc/B: cancel")
+                             "Enter/Cross (X): apply; Esc/Circle (O): cancel")
                     if filter_error:
                         lines += (filter_error,)
                 elif state.screen == "preview":
@@ -131,15 +179,52 @@ def run_browser_window(config: Path, catalog: Path, pygame_module=None, controll
                     if event.type == pygame_module.QUIT:
                         running = False
                         break
-                    if (draft is None and event.type == pygame_module.KEYDOWN
-                            and event.key == pygame_module.K_F2):
-                        draft = {"search": search or "", "system": system}
-                        filter_error = ""
-                        pygame_module.key.start_text_input()
+                    button = event.button if event.type == pygame_module.CONTROLLERBUTTONDOWN else None
+                    start = button == pygame_module.CONTROLLER_BUTTON_START
+                    if start or (draft is None and event.type == pygame_module.KEYDOWN
+                                 and event.key == pygame_module.K_F2):
+                        if draft is None:
+                            draft = {"search": "", "system": system}
+                            filter_error = ""
+                            pygame_module.key.start_text_input()
+                        keyboard_mode = start
+                        keyboard_row = keyboard_column = 0
                         continue
                     action = controller_action(event, pygame_module)
                     if draft is not None:
                         pressed = event.key if event.type == pygame_module.KEYDOWN else None
+                        if keyboard_mode and button is not None:
+                            direction = {
+                                pygame_module.CONTROLLER_BUTTON_DPAD_UP: (-1, 0),
+                                pygame_module.CONTROLLER_BUTTON_DPAD_DOWN: (1, 0),
+                                pygame_module.CONTROLLER_BUTTON_DPAD_LEFT: (0, -1),
+                                pygame_module.CONTROLLER_BUTTON_DPAD_RIGHT: (0, 1),
+                            }.get(button)
+                            if direction is not None:
+                                vertical, horizontal = direction
+                                keyboard_row = (keyboard_row + vertical) % len(KEYBOARD_ROWS)
+                                keys = KEYBOARD_ROWS[keyboard_row]
+                                keyboard_column = (min(keyboard_column, len(keys) - 1) + horizontal) % len(keys)
+                                continue
+                            if button == pygame_module.CONTROLLER_BUTTON_X:
+                                pressed = pygame_module.K_BACKSPACE
+                            elif button == pygame_module.CONTROLLER_BUTTON_Y:
+                                index = (system_ids.index(draft["system"]) + 1) % len(system_ids)
+                                draft["system"] = system_ids[index]
+                                filter_error = ""
+                                continue
+                            elif action == "select":
+                                label = KEYBOARD_ROWS[keyboard_row][keyboard_column]
+                                if label in ("Apply", "Cancel"):
+                                    action = "select" if label == "Apply" else "back"
+                                elif label in ("Erase", "Clear"):
+                                    pressed = (pygame_module.K_BACKSPACE if label == "Erase"
+                                               else pygame_module.K_DELETE)
+                                    action = None
+                                else:
+                                    draft["search"] += " " if label == "Space" else label
+                                    filter_error = ""
+                                    continue
                         if event.type == pygame_module.TEXTINPUT:
                             draft["search"] += event.text
                             filter_error = ""
@@ -160,7 +245,8 @@ def run_browser_window(config: Path, catalog: Path, pygame_module=None, controll
                         elif pressed == pygame_module.K_RETURN or action == "select":
                             matches = matching_games(draft["search"], draft["system"])
                             if not matches:
-                                filter_error = "No matches. Edit or Delete to clear."
+                                filter_error = ("No matches. Edit or Clear to reset." if keyboard_mode
+                                                else "No matches. Edit or Delete to clear.")
                             else:
                                 search, system = draft["search"], draft["system"]
                                 games = matches
@@ -229,20 +315,25 @@ def main() -> int:
         description="Browse a game catalog and preview JSON argv; optional favorites write preferences only, no launches",
         epilog="Use --window --config PROFILES --catalog CATALOG exactly once each. "
                "Optional --search TEXT and --system ID occur at most once each and combine with AND. "
-               "Search is a literal Unicode casefolded title substring; system IDs match exactly. "
+               "Search is a literal case- and accent-insensitive title substring (including N/Ñ); system IDs match exactly. "
                "An empty result is refused before opening a window. "
-               "F2 edits filters: type a title, Left/Right changes system, Backspace erases, "
-               "Delete clears both filters, Enter/A applies, Esc/B cancels. "
+               "F2 edits filters: each new editor starts with an empty title; the applied system stays selected. "
+               "Type a title, Left/Right changes system, Backspace erases, "
+               "Delete clears both filters, Enter/Cross (X) applies, Esc/Circle (O) cancels. "
+               "Start opens the controller keyboard (A-Z, Ñ, 0-9, Space): D-pad moves, "
+               "Cross (X) chooses a key, Square erases, Triangle cycles systems, Circle (O) cancels. "
+               "Its last row has Erase, Clear, Apply and Cancel. "
+               "Physical typing also edits this same draft; Start switches an F2 draft to the keyboard without clearing it. "
                "Applying returns to the first system; no matches keeps the editor open. "
-               "D-pad navigates (including wrapped preview lines); A selects/previews; B returns. "
+               "D-pad navigates (including wrapped preview lines); Cross (X) selects/previews; Circle (O) returns. "
                "Optional --favorites FILE enables persistent per-catalog preferences: "
-               "X/F marks a game, Y/F3 toggles the favorites view (AND with title/system). "
+               "Square/F marks a game, Triangle/F3 toggles the favorites view (AND with title/system). "
                "Without it no preferences are read or written. Games need not exist; no launches.",
     )
     parser.add_argument("--window", action="count", default=0, help="Open the preview-only controller window")
     parser.add_argument("--config", type=Path, action="append", help="UTF-8 TOML system profiles")
     parser.add_argument("--catalog", type=Path, action="append", help="UTF-8 TOML game catalog")
-    parser.add_argument("--search", action="append", help="Filter titles by literal substring (Unicode casefold)")
+    parser.add_argument("--search", action="append", help="Filter titles by literal substring (ignores case and accents)")
     parser.add_argument("--system", action="append", help="Filter by exact configured system ID")
     parser.add_argument("--favorites", type=Path, action="append",
                         help="Separate private JSON preferences file for this catalog (at most once)")

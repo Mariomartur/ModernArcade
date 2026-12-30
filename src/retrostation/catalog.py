@@ -10,6 +10,7 @@ import tempfile
 import tomllib
 
 from .launch import preview_command
+from .search import title_matches
 from .profiles import ConfigError, SystemProfile, load_systems
 
 
@@ -127,7 +128,7 @@ def main() -> int:
         description="List and preview a read-only local game catalog, or add a title (no game or emulator access)",
         epilog="Use --config PROFILES --catalog CATALOG list [--search TEXT] [--system ID], "
                "preview --game-id ID, or add --id ID --title TITLE --system SYSTEM --path PATH. "
-               "List filters titles by literal Unicode casefolded substring and configured system ID "
+               "List filters titles by literal case- and accent-insensitive substring and configured system ID "
                "(AND); no matches print nothing. Relative game paths are resolved against the "
                "catalog directory; games need not exist.",
     )
@@ -137,7 +138,7 @@ def main() -> int:
                         help="One UTF-8 TOML [[games]] catalog (exactly once)")
     actions = parser.add_subparsers(dest="action", required=True)
     listing = actions.add_parser("list", help="Print id, title, system, resolved path as TSV (no launch)")
-    listing.add_argument("--search", action="append", help="Literal title substring (Unicode casefold; no matches print nothing)")
+    listing.add_argument("--search", action="append", help="Literal title substring (ignores case and accents; no matches print nothing)")
     listing.add_argument("--system", action="append", help="Exact configured system ID (combine with search using AND)")
     preview = actions.add_parser("preview", help="Print selected game's argument vector as JSON (no launch)")
     preview.add_argument("--game-id", required=True, help="Catalog game id")
@@ -179,7 +180,7 @@ def main() -> int:
         for game in games:
             if args.system is not None and game.system != args.system[0]:
                 continue
-            if args.search is not None and args.search[0].casefold() not in game.title.casefold():
+            if args.search is not None and not title_matches(game.title, args.search[0]):
                 continue
             print(f"{game.identifier}\t{game.title}\t{game.system}\t{game.path}")
     elif args.action == "preview":

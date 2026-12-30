@@ -17,6 +17,7 @@ class FakePygame(BasePygame):
     K_F2, K_RETURN, K_ESCAPE, K_BACKSPACE, K_DELETE, K_LEFT, K_RIGHT = range(100, 107)
     K_f, K_F3 = 107, 108
     CONTROLLER_BUTTON_X, CONTROLLER_BUTTON_Y = 14, 15
+    CONTROLLER_BUTTON_START, CONTROLLER_BUTTON_DPAD_LEFT, CONTROLLER_BUTTON_DPAD_RIGHT = 16, 17, 18
 
     def __init__(self):
         super().__init__()
@@ -26,6 +27,7 @@ class FakePygame(BasePygame):
             start_text_input=lambda: self.text_calls.append("start"),
             stop_text_input=lambda: self.text_calls.append("stop"))
         self.display.set_caption = self.caption
+        self.draw = SimpleNamespace(lines=lambda surface, color, closed, points, width: None)
 
     def caption(self, title):
         self.calls.append("caption")
@@ -198,10 +200,10 @@ class BrowserTests(unittest.TestCase):
     def test_keyboard_system_filter_combines_with_title_and_wraps(self):
         pygame = FakePygame()
         state, frames = self.window(pygame=pygame, search="Game 7", events=[
-            key("F2"), key("LEFT"), key("RETURN")])
+            key("F2"), text("Game 7"), key("LEFT"), key("RETURN")])
         self.assertEqual(tuple(game.identifier for game in state.games), ("g7_0",))
         self.assertEqual(tuple(profile.identifier for profile in state.systems), ("s7",))
-        self.assertIn("System: System 7", frames[1])
+        self.assertIn("System: System 7", frames[2])
         state, _ = self.window(system="s7", events=[key("F2"), key("RIGHT"), key("RETURN")])
         self.assertEqual(len(state.games), 15)
 
@@ -237,6 +239,150 @@ class BrowserTests(unittest.TestCase):
         pygame = FakePygame()
         self.window(pygame=pygame, events=[key("F2"), text("unfinished")])
         self.assertEqual(pygame.text_calls, ["start", "stop"])
+
+    def virtual_keys(self, *labels):
+        rows = (tuple("ABCDEFGHIJ"), tuple("KLMNÑOPQR S".replace(" ", "")),
+                tuple("TUVWXYZ012"), tuple("3456789"),
+                ("Space", "Erase", "Clear", "Apply", "Cancel"))
+        events = []
+        row = column = 0
+        for label in labels:
+            target_row, target_column = next((r, c) for r, keys in enumerate(rows)
+                                              for c, value in enumerate(keys) if value == label)
+            events += [SimpleNamespace(type=2, button=17)] * column
+            events += [SimpleNamespace(type=2, button=11)] * ((target_row - row) % len(rows))
+            events += [SimpleNamespace(type=2, button=18)] * target_column
+            events.append(SimpleNamespace(type=2, button=12))
+            row, column = target_row, target_column
+        return events
+
+    def test_new_editor_sessions_start_empty_without_changing_applied_view_on_cancel(self):
+        controller = lambda button: SimpleNamespace(type=FakePygame.CONTROLLERBUTTONDOWN, button=button)
+        pygame = FakePygame()
+        state, frames = self.window(pygame=pygame, events=[
+            controller(16), text("Game 0"), *self.virtual_keys("Apply"),
+            controller(12), controller(11), controller(12),
+            controller(16), text("unmatched"), controller(13),
+            key("F2"), text("draft"), controller(16), controller(13)])
+        self.assertEqual(tuple(game.identifier for game in state.games), tuple(f"g0_{j}" for j in range(8)))
+        self.assertEqual((state.screen, state.system_index, state.game_index), ("preview", 0, 1))
+        self.assertEqual(frames[12], frames[15])
+        self.assertEqual(frames[12], frames[-1])
+        self.assertIn("Title: Game 0", pygame.captions[-1])
+        self.assertIn("Title: ", frames[13])
+        self.assertNotIn("Title: Game 0", frames[13])
+        self.assertIn("Title: ", frames[16])
+        self.assertNotIn("Title: Game 0", frames[16])
+        self.assertIn("Title: draft", frames[18])  # Start keeps an active F2 draft.
+        self.assertEqual(pygame.text_calls, ["start", "stop", "start", "stop", "start", "stop"])
+
+    def test_playstation_labels_match_unchanged_controller_actions(self):
+        from retrostation.favorites import load_favorites
+        path = self.preference_path()
+        class OutlinePygame(FakePygame):
+            def __init__(self):
+                super().__init__()
+                self.outlines = []
+                self.text_positions = []
+                original_blit = self.screen.blit
+
+                def blit(text, position):
+                    self.text_positions.append((len(self.screen.frames), text, position))
+                    original_blit(text, position)
+
+                self.screen.blit = blit
+                self.draw = SimpleNamespace(lines=lambda surface, color, closed, points, width:
+                                            self.outlines.append((len(self.screen.frames), surface, color,
+                                                                  closed, tuple(points), width)))
+
+        pygame = OutlinePygame()
+        state, frames = self.window(pygame=pygame, favorites=path, events=[
+            SimpleNamespace(type=2, button=12), SimpleNamespace(type=2, button=14),
+            SimpleNamespace(type=2, button=15), SimpleNamespace(type=2, button=15),
+            SimpleNamespace(type=2, button=16), text("Game 0-0z"),
+            SimpleNamespace(type=2, button=14), SimpleNamespace(type=2, button=15),
+            *self.virtual_keys("Apply")])
+        self.assertIn("Square/F: mark", pygame.captions[-1])
+        self.assertIn("Triangle/F3: All games", pygame.captions[-1])
+        keyboard_frames = [i for i, frame in enumerate(frames) if "FILTERS - PREVIEW ONLY" in frame]
+        self.assertTrue(keyboard_frames)
+        self.assertTrue(all("Square" not in line and "Triangle" not in line
+                            for i in keyboard_frames for line in frames[i]))
+        for i in keyboard_frames:
+            shapes = [(surface, color, closed, points, width)
+                      for frame, surface, color, closed, points, width in pygame.outlines if frame == i]
+            self.assertEqual(len(shapes), 2)
+            square, triangle = shapes
+            self.assertTrue(all(surface is pygame.screen and color == (240, 240, 240)
+                                and closed and width > 0 for surface, color, closed, _, width in shapes))
+            self.assertEqual(len(square[3]), 4)
+            self.assertEqual(len({x for x, _ in square[3]}), 2)
+            self.assertEqual(len({y for _, y in square[3]}), 2)
+            self.assertEqual(len(triangle[3]), 3)
+            self.assertEqual(len({y for _, y in triangle[3]}), 2)
+            self.assertEqual(len({x for x, _ in triangle[3]}), 3)
+            self.assertTrue(all(24 <= x < 616 and 100 <= y < 128
+                                for _, _, _, points, _ in shapes for x, y in points))
+            hint = [(text, pos) for frame, text, pos in pygame.text_positions
+                    if frame == i and text in ("D-pad: move; X: key; O: cancel; ", ": erase; ", ": system")]
+            self.assertEqual([text for text, _ in hint],
+                             ["D-pad: move; X: key; O: cancel; ", ": erase; ", ": system"])
+            self.assertLess(hint[0][1][0], square[3][0][0])
+            self.assertLess(max(x for x, _ in square[3]), hint[1][1][0])
+            self.assertLess(hint[1][1][0], triangle[3][0][0])
+            self.assertLess(max(x for x, _ in triangle[3]), hint[2][1][0])
+        self.assertEqual(load_favorites(path, self.catalog), {"g0_0"})
+        self.assertEqual(tuple(game.identifier for game in state.games), ("g0_0",))
+        self.assertEqual(pygame.text_calls, ["start", "stop"])
+
+    def test_controller_keyboard_characters_actions_and_no_match_recovery(self):
+        characters = "ABCDEFGHIJKLMNÑOPQRSTUVWXYZ0123456789"
+        pygame = FakePygame()
+        events = [SimpleNamespace(type=2, button=16)] + self.virtual_keys(
+            *characters, "Space", "Erase", "Apply", "Clear", "Apply")
+        state, frames = self.window(pygame=pygame, events=events)
+        self.assertTrue(any("Title: " + characters + " " in frame for frame in frames))
+        self.assertTrue(any("Title: " + characters in frame and
+                            "No matches. Edit or Clear to reset." in frame for frame in frames))
+        self.assertEqual(len(state.games), 15)
+        self.assertEqual(pygame.text_calls, ["start", "stop"])
+
+    def test_controller_keyboard_shares_physical_draft_and_system_filter(self):
+        pygame = FakePygame()
+        events = [SimpleNamespace(type=2, button=16), text("Game z"),
+                  SimpleNamespace(type=2, button=14)]
+        events += self.virtual_keys("2", "Apply")
+        # Y changes the system inside the editor, not the favorites view.
+        events[-1:-1] = [SimpleNamespace(type=2, button=15)] * 3
+        state, _ = self.window(pygame=pygame, events=events)
+        self.assertEqual(tuple(game.identifier for game in state.games), ("g2_0",))
+        self.assertEqual(pygame.text_calls, ["start", "stop"])
+
+    def test_controller_keyboard_cancel_wrap_and_cleanup_preserve_preview(self):
+        for cancel in ([SimpleNamespace(type=2, button=13)],
+                       [SimpleNamespace(type=2, button=17), SimpleNamespace(type=2, button=10),
+                        SimpleNamespace(type=2, button=12)]):
+            pygame = FakePygame()
+            state, frames = self.window(pygame=pygame, events=[
+                SimpleNamespace(type=2, button=12), SimpleNamespace(type=2, button=11),
+                SimpleNamespace(type=2, button=12), SimpleNamespace(type=2, button=16),
+                text("unmatched"), *cancel])
+            self.assertEqual((state.screen, state.game_index), ("preview", 1))
+            self.assertEqual(frames[2], frames[-1])
+            self.assertEqual(pygame.text_calls, ["start", "stop"])
+        pygame = FakePygame()
+        self.window(pygame=pygame, events=[key("F2"), SimpleNamespace(type=2, button=16)])
+        self.assertEqual(pygame.text_calls, ["start", "stop"])
+
+    def test_accent_insensitive_search_at_startup_and_in_shared_editor(self):
+        self.catalog.write_text(self.catalog.read_text(encoding="utf-8").replace(
+            "Game 0-0", "Poke\u0301mon Ñ"), encoding="utf-8")
+        self.before["catalog.toml"] = self.catalog.read_bytes()
+        state, _ = self.window(search="POKEMON N")
+        self.assertEqual(tuple(game.identifier for game in state.games), ("g0_0",))
+        state, _ = self.window(events=[SimpleNamespace(type=2, button=16), text("pokémon ñ"),
+                                      *self.virtual_keys("Apply")])
+        self.assertEqual(tuple(game.identifier for game in state.games), ("g0_0",))
 
     def test_title_search_is_literal_casefolded_and_keeps_catalog_order(self):
         state, frames = self.window(12, search="gAME 0-")
@@ -296,8 +442,9 @@ class BrowserTests(unittest.TestCase):
             env=dict(os.environ, PYTHONPATH=str(ROOT / "src")),
             capture_output=True, text=True, check=False)
         self.assertEqual((help_result.returncode, help_result.stderr), (0, ""))
-        for hint in ("F2 edits filters", "Delete clears both filters", "Esc/B cancels",
-                     "--favorites FILE", "X/F marks a game", "Y/F3 toggles the favorites view"):
+        for hint in ("F2 edits filters", "new editor starts with an empty title", "Delete clears both filters",
+                     "Circle (O) cancels", "--favorites FILE", "Square/F marks a game",
+                     "Triangle/F3 toggles the favorites view"):
             self.assertIn(hint, " ".join(help_result.stdout.split()))
         env = dict(os.environ, PYTHONPATH=str(ROOT / "src"), PYTHONDONTWRITEBYTECODE="1")
         cases = ((["--favorites", str(preferences), "--favorites", str(preferences)],
