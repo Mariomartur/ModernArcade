@@ -27,7 +27,17 @@ class FakePygame(BasePygame):
             start_text_input=lambda: self.text_calls.append("start"),
             stop_text_input=lambda: self.text_calls.append("stop"))
         self.display.set_caption = self.caption
-        self.draw = SimpleNamespace(lines=lambda surface, color, closed, points, width: None)
+        self.draw = SimpleNamespace(lines=lambda surface, color, closed, points, width: None,
+                                    rect=lambda surface, color, rect, **kwargs: None)
+        self.screen.get_size = lambda: self.window_size
+        self.display.set_mode = self.set_mode
+        self.font = SimpleNamespace(Font=lambda family, size: SimpleNamespace(
+            render=lambda text, antialias, color: text,
+            size=lambda text: (len(text) * 4, size), get_height=lambda: size))
+
+    def set_mode(self, size):
+        self.window_size = size
+        return self.screen
 
     def caption(self, title):
         self.calls.append("caption")
@@ -75,7 +85,8 @@ class BrowserTests(unittest.TestCase):
         from retrostation.pygame_catalog_browser import run_browser_window
         pygame = pygame or FakePygame()
         pygame.font = SimpleNamespace(Font=lambda family, size: SimpleNamespace(
-            render=lambda text, antialias, color: text, size=lambda text: (len(text) * 4, 36)))
+            render=lambda text, antialias, color: text,
+            size=lambda text: (len(text) * 4, size), get_height=lambda: size))
         inputs = events if events is not None else [
             SimpleNamespace(type=pygame.CONTROLLERBUTTONDOWN, button=b) for b in buttons]
         pygame.batches = [[event] for event in inputs] + [[SimpleNamespace(type=pygame.QUIT)]]
@@ -100,7 +111,8 @@ class BrowserTests(unittest.TestCase):
         from retrostation.pygame_catalog_browser import run_browser_window
         pygame = FakePygame()
         pygame.font = SimpleNamespace(Font=lambda family, size: SimpleNamespace(
-            render=lambda text, antialias, color: text, size=lambda text: (len(text) * 9, 36)))
+            render=lambda text, antialias, color: text,
+            size=lambda text: (len(text) * 9, size), get_height=lambda: size))
         images = []
         scaling = []
         class Surface:
@@ -141,6 +153,56 @@ class BrowserTests(unittest.TestCase):
         self.assertFalse(self.marker.exists())
         return state, pygame.screen.frames, positions, images, scaling
 
+    def test_split_panels_persist_in_sidebar_games_and_preview_without_launch(self):
+        state, frames = self.window(12, 12, 13, 13)
+        self.assertEqual((state.screen, state.selected_game.identifier), ("systems", "g0_0"))
+        for frame in frames:
+            self.assertIn("RETROSTATION", frame)
+            self.assertIn("Titles", frame)
+            self.assertIn("Selected game", frame)
+            self.assertIn("Game 0-0", frame)
+        self.assertIn("FOCUS · Argv preview (read-only)", frames[1])
+        self.assertFalse(self.marker.exists())
+
+    def test_local_panel_navigation_preserves_selected_game_and_draft_arrows(self):
+        state, frames = self.window(18, 11, 17, 18, 12, 11, 13, 17,
+                                    events=None)
+        self.assertEqual((state.screen, state.selected_game.identifier), ("systems", "g0_1"))
+        self.assertIn("Game 0-1", frames[-1])
+        state, _ = self.window(events=[key("F2"), key("RIGHT"), key("ESCAPE")])
+        self.assertEqual((state.screen, state.selected_game.identifier), ("systems", "g0_0"))
+
+    def test_cross_on_favorites_sidebar_uses_view_toggle_and_never_previews(self):
+        from retrostation.favorites import toggle_favorite
+        path = self.preference_path()
+        toggle_favorite(path, self.catalog, "g2_0")
+        state, frames = self.window(10, 12, favorites=path)
+        self.assertEqual((state.screen, tuple(g.identifier for g in state.games)),
+                         ("systems", ("g2_0",)))
+        self.assertIn("Favorites view", frames[-1])
+        self.assertFalse(self.marker.exists())
+
+    def test_all_games_uses_actual_selected_system_for_argv_and_details(self):
+        state, frames = self.window(10, 10, 18, *([11] * 9), 12)
+        self.assertEqual((state.screen, state.all_games, state.selected_game.identifier),
+                         ("preview", True, "g2_0"))
+        self.assertEqual(state.selected_profile.identifier, "s2")
+        self.assertEqual(json.loads(state.preview),
+                         self.command[:-1] + [str(self.game)])
+        self.assertIn("System 2", frames[-1])
+        self.assertIn("Game 2-0", frames[-1])
+        self.assertFalse(self.marker.exists())
+
+    def test_empty_favorites_sidebar_cross_keeps_scope_and_shows_error(self):
+        path = self.preference_path()
+        state, frames = self.window(10, 12, favorites=path)
+        self.assertEqual((state.screen, state.sidebar_index, state.selected_game.identifier),
+                         ("systems", 1, "g0_0"))
+        self.assertEqual(len(state.games), 15)
+        self.assertIn("No favorites match. View unchanged.", frames[-1])
+        self.assertFalse(path.exists())
+        self.assertFalse(self.marker.exists())
+
     def test_indexed_png_is_normalized_before_scaling_in_list_and_preview(self):
         sizes = {"g0_0.png": (180, 240)}
         folder, before = self.cover_fixture(sizes)
@@ -150,10 +212,14 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual((state.screen, state.game_index), ("games", 0))
         self.assertEqual([path.name for path in images], ["g0_0.png"])
         self.assertEqual(conversions, [(8, True)])
-        self.assertEqual(scaling, [((180, 240), (168, 224))])
+        from retrostation.library_view import calculate_layout
+        target = calculate_layout((1280, 720)).cover_target_size
+        expected = (int(min(target[0] / 180, target[1] / 240) * 180),
+                    int(min(target[0] / 180, target[1] / 240) * 240))
+        self.assertEqual(scaling, [((180, 240), expected)])
         self.assertTrue(all("No cover" not in frame for frame in frames))
         for frame in range(3):
-            self.assertTrue(any(not isinstance(value, str) and value.get_size() == (168, 224)
+            self.assertTrue(any(not isinstance(value, str) and value.get_size() == expected
                                 for value in frames[frame]))
         self.assertEqual((folder / "g0_0.png").read_bytes(), before["g0_0.png"])
         self.assertEqual(set(folder.iterdir()), {folder / "g0_0.png"})
@@ -166,31 +232,32 @@ class BrowserTests(unittest.TestCase):
             12, 12, 13, 11, 12, 13, 10)
         self.assertEqual(state.screen, "games")
         self.assertEqual([p.name for p in images], ["g0_0.png", "g0_1.jpg", "g0_0.png"])
-        self.assertEqual(scaling, [((800, 400), (168, 84)), ((800, 400), (168, 84))])
+        from retrostation.library_view import calculate_layout
+        layout = calculate_layout((1280, 720))
+        width = min(layout.cover_target_size[0], layout.cover_target_size[1] * 2)
+        self.assertEqual(scaling, [((800, 400), (width, width // 2)),
+                                   ((800, 400), (width, width // 2))])
         for frame in (0, 2, 6):
-            self.assertTrue(any(isinstance(value, str) and value.startswith("> Game 0-0")
-                                for value in frames[frame]))
-        self.assertIn("PREVIEW ONLY - NO LAUNCH", frames[1])
-        self.assertIn("No cover", frames[3])
-        self.assertIn("No cover", frames[4])
-        self.assertIn("No cover", frames[5])
+            self.assertIn("Game 0-0", frames[frame])
+        self.assertIn("FOCUS · Argv preview (read-only)", frames[1])
+        for frame in (3, 4, 5):
+            self.assertIn("No cover available", frames[frame])
         for frame in (0, 1, 2, 6):
             self.assertTrue(any(not isinstance(value, str) for value in frames[frame]))
         self.assertEqual({name: (folder / name).read_bytes() for name in before}, before)
         self.assertEqual(set(folder.iterdir()), {folder / name for name in before})
         for frame, value, (x, y) in positions:
-            if isinstance(value, str) and value != "No cover" and frame in range(7):
-                self.assertLessEqual(x + len(value) * 9, 440)
-            elif not isinstance(value, str):
-                self.assertGreaterEqual(x, 448)
-                self.assertLessEqual(x + value.get_size()[0], 616)
-                self.assertLessEqual(y + value.get_size()[1], 256)
+            if not isinstance(value, str):
+                cx, cy, cw, ch = layout.cover
+                self.assertGreaterEqual((x, y), (cx, cy))
+                self.assertLessEqual(x + value.get_size()[0], cx + cw)
+                self.assertLessEqual(y + value.get_size()[1], cy + ch)
 
     def test_missing_cover_is_placeholder_without_loading_or_writing(self):
         folder, before = self.cover_fixture({"unselected.png": (30, 30)})
         _, frames, _, images, scaling = self.cover_window(folder, {"unselected.png": (30, 30)},
                                                             12, 12, 13, 11, 12)
-        self.assertTrue(all("No cover" in frame for frame in frames))
+        self.assertTrue(all("No cover available" in frame for frame in frames))
         self.assertEqual(images, [])
         self.assertEqual(scaling, [])
         self.assertEqual((folder / "unselected.png").read_bytes(), before["unselected.png"])
@@ -201,7 +268,7 @@ class BrowserTests(unittest.TestCase):
         self.before["catalog.toml"] = self.catalog.read_bytes()
         folder, before = self.cover_fixture({"g0_0.png": (40, 40)})
         _, frames, _, images, _ = self.cover_window(folder, {"g0_0.png": (40, 40)}, 12)
-        self.assertIn("No cover", frames[0])
+        self.assertIn("No cover available", frames[0])
         self.assertEqual(images, [])
         self.assertEqual((folder / "g0_0.png").read_bytes(), before["g0_0.png"])
 
@@ -212,19 +279,21 @@ class BrowserTests(unittest.TestCase):
         folder, _ = self.cover_fixture({"g0_0.png": (40, 100)})
         _, frames, positions, images, scaling = self.cover_window(
             folder, {"g0_0.png": (40, 100)}, 12, 12, 11, 13)
-        self.assertTrue(frames[0][0].endswith("..."))
-        self.assertTrue(frames[1][1].endswith("..."))
+        from retrostation.library_view import calculate_layout
+        layout = calculate_layout((1280, 720))
+        self.assertTrue(any(value.startswith("A very long") and value.endswith("…") for value in frames[0]))
         self.assertEqual([p.name for p in images], ["g0_0.png"])
-        self.assertEqual(scaling, [((40, 100), (89, 224))])
-        for frame, value, (x, y) in positions:
-            if isinstance(value, str):
-                self.assertLessEqual(x + len(value) * 9, 440)
-        self.assertNotEqual(frames[1][2:6], frames[2][2:6])
+        scale = min(layout.cover_target_size[0] / 40, layout.cover_target_size[1] / 100)
+        self.assertEqual(scaling, [((40, 100), (int(40 * scale), int(100 * scale)))])
+        self.assertNotEqual(frames[1], frames[2])
 
-    def test_cover_opt_out_preserves_layout_and_never_uses_image_api(self):
-        _, frames = self.window(12, 12)
-        self.assertEqual(frames[0], ("> Game 0-0", *[f"  Game 0-{j}" for j in range(1, 6)]))
-        self.assertIn("Game 0-0 (System 0)", frames[1])
+    def test_cover_opt_out_keeps_split_layout_and_never_uses_image_api(self):
+        pygame = FakePygame()
+        pygame.image = SimpleNamespace(load=lambda path: self.fail("cover image read without --covers"))
+        state, frames = self.window(12, 12, pygame=pygame)
+        self.assertEqual(pygame.window_size, (1280, 720))
+        self.assertEqual(state.screen, "preview")
+        self.assertTrue(all("No cover available" in frame and "Titles" in frame for frame in frames))
 
     def test_cover_root_preflight_rejects_before_pygame(self):
         from retrostation.pygame_catalog_browser import run_browser_window
@@ -237,22 +306,23 @@ class BrowserTests(unittest.TestCase):
         self.unchanged()
 
     def test_wrap_scroll_and_return_to_same_visible_game_without_launch(self):
-        state, frames = self.window(10, 12, 13, 11, 12, *([11] * 7), 11, 10, 12, 12, 11, 10, 13, 13, 12)
-        self.assertEqual((state.screen, state.system_index, state.game_index), ("games", 0, 0))
-        self.assertEqual(frames[0], tuple((">" if i == 7 else " ") + f" System {i}" for i in range(2, 8)))
-        self.assertEqual(frames[1], ("> Game 7-0",))
-        self.assertEqual(frames[3], tuple((">" if i == 0 else " ") + f" System {i}" for i in range(6)))
-        self.assertEqual(frames[11], tuple((">" if i == 7 else " ") + f" Game 0-{i}" for i in range(2, 8)))
-        self.assertEqual(frames[12], tuple((">" if i == 0 else " ") + f" Game 0-{i}" for i in range(6)))
-        self.assertEqual(frames[13], frames[11])
-        preview = frames[14]
-        self.assertIn("PREVIEW ONLY - NO LAUNCH", preview)
-        self.assertIn("Game 0-7 (System 0)", preview)
-        self.assertEqual("".join(preview[2:]), json.dumps(self.command[:-1] + [str(self.folder / "absent.bin")]))
-        self.assertEqual(frames[15], preview)  # A cannot confirm/launch.
-        self.assertEqual(frames[18], frames[11])  # B restores the selected visible game.
-        self.assertEqual(frames[19], frames[3])
-        self.assertEqual(frames[20], ("> Game 0-0", *[f"  Game 0-{i}" for i in range(1, 6)]))
+        from retrostation.pygame_catalog_browser import wrap_text
+        state, frames = self.window(*([11] * 8), 12, *([11] * 7), 12, 12, 11, 13, 13)
+        self.assertEqual((state.screen, state.all_games, state.selected_game.identifier),
+                         ("systems", True, "g0_7"))
+        self.assertIn("System 7", frames[6])
+        self.assertIn("All games", frames[7])  # sidebar wraps after last system
+        self.assertIn("Game 0-7", frames[15])
+        self.assertIn("FOCUS · Argv preview (read-only)", frames[16])
+        self.assertEqual(frames[17], frames[16])  # Cross in preview cannot launch
+        expected = json.dumps(self.command[:-1] + [str(self.folder / "absent.bin")])
+        from retrostation.library_view import calculate_layout
+        width = calculate_layout((1280, 720)).preview_text_width
+        face = SimpleNamespace(size=lambda text: (len(text) * 4, 15))
+        segments = wrap_text(expected, face, width)
+        self.assertTrue(all(segment in frames[16] for segment in segments[:4]))
+        self.assertIn("Game 0-7", frames[-1])
+        self.assertFalse(self.marker.exists())
 
     def preference_path(self):
         temporary = tempfile.TemporaryDirectory()
@@ -263,10 +333,12 @@ class BrowserTests(unittest.TestCase):
         from retrostation.favorites import load_favorites
         path = self.preference_path()
         _, frames = self.window(12, 14, favorites=path)
-        self.assertIn("> Game 0-0 [*]", frames[-1])
+        self.assertIn("Favorites · 1", frames[-1])
+        self.assertIn("Favorite", frames[-1])
         self.assertEqual(load_favorites(path, self.catalog), {"g0_0"})
         _, frames = self.window(12, favorites=path)
-        self.assertIn("> Game 0-0 [*]", frames[-1])
+        self.assertIn("Favorites · 1", frames[-1])
+        self.assertIn("Favorite", frames[-1])
         self.window(favorites=path, events=[
             SimpleNamespace(type=FakePygame.CONTROLLERBUTTONDOWN, button=12), key("f")])
         self.assertEqual(load_favorites(path, self.catalog), set())
@@ -303,7 +375,8 @@ class BrowserTests(unittest.TestCase):
         original = path.read_bytes()
         with patch("retrostation.favorites.os.replace", side_effect=OSError("synthetic full disk")):
             _, frames = self.window(12, 14, favorites=path)
-        self.assertIn("> Game 0-0 [*]", frames[-1])
+        self.assertIn("Favorites · 1", frames[-1])
+        self.assertIn("Favorite", frames[-1])
         self.assertIn("Cannot save favorites; previous state kept.", frames[-1])
         self.assertEqual(path.read_bytes(), original)
         self.assertEqual(load_favorites(path, self.catalog), {"g0_0"})
@@ -440,9 +513,8 @@ class BrowserTests(unittest.TestCase):
                     original_blit(text, position)
 
                 self.screen.blit = blit
-                self.draw = SimpleNamespace(lines=lambda surface, color, closed, points, width:
-                                            self.outlines.append((len(self.screen.frames), surface, color,
-                                                                  closed, tuple(points), width)))
+                self.draw.lines = lambda surface, color, closed, points, width: self.outlines.append(
+                    (len(self.screen.frames), surface, color, closed, tuple(points), width))
 
         pygame = OutlinePygame()
         state, frames = self.window(pygame=pygame, favorites=path, events=[
@@ -536,7 +608,7 @@ class BrowserTests(unittest.TestCase):
     def test_title_search_is_literal_casefolded_and_keeps_catalog_order(self):
         state, frames = self.window(12, search="gAME 0-")
         self.assertEqual(tuple(game.identifier for game in state.games), tuple(f"g0_{j}" for j in range(8)))
-        self.assertEqual(frames[0], ("> Game 0-0", *[f"  Game 0-{j}" for j in range(1, 6)]))
+        self.assertTrue(all(f"Game 0-{j}" in frames[0] for j in range(8)))
         state, _ = self.window(search="")
         self.assertEqual(len(state.games), 15)
 
@@ -544,9 +616,9 @@ class BrowserTests(unittest.TestCase):
         state, frames = self.window(12, 12, 13, 13, system="s2", search="GAME")
         self.assertEqual(tuple(game.identifier for game in state.games), ("g2_0",))
         self.assertEqual((state.screen, state.system_index, state.game_index), ("systems", 0, 0))
-        self.assertEqual(frames[0], ("> Game 2-0",))
-        self.assertIn("Game 2-0 (System 2)", frames[1])
-        self.assertEqual(frames[-1], ("> System 2",))
+        self.assertIn("Game 2-0", frames[0])
+        self.assertIn("Game 2-0", frames[1])
+        self.assertIn("System 2 · 1", frames[-1])
 
     def test_filter_errors_do_not_initialize_pygame_or_change_data(self):
         from retrostation.pygame_catalog_browser import run_browser_window
@@ -632,10 +704,10 @@ class BrowserTests(unittest.TestCase):
         state, frames = self.window(11, 12, 12, 12, 13)
         self.assertEqual((state.screen, state.system_index, state.game_index), ("games", 1, 0))
         self.assertEqual(frames[3], frames[2])
-        self.assertIn("PREVIEW ONLY - NO LAUNCH", frames[2])
-        self.assertIn("Game 1-0 (System 1)", frames[2])
+        self.assertIn("FOCUS · Argv preview (read-only)", frames[2])
+        self.assertIn("Game 1-0", frames[2])
         self.assertIn("Preview unavailable: No launch command for system: s1", frames[2])
-        self.assertEqual(frames[-1], ("> Game 1-0",))
+        self.assertIn("Game 1-0", frames[-1])
 
     def test_long_json_wrap_uses_font_width_and_scrolls_all_content(self):
         from retrostation.pygame_catalog_browser import run_browser_window
@@ -647,7 +719,7 @@ class BrowserTests(unittest.TestCase):
         pygame = FakePygame()
         pygame.font = SimpleNamespace(Font=lambda family, size: SimpleNamespace(
             render=lambda text, antialias, color: text,
-            size=lambda text: (len(text) * 9, 36)))
+            size=lambda text: (len(text) * 9, size), get_height=lambda: size))
         pygame.batches = [[SimpleNamespace(type=pygame.CONTROLLERBUTTONDOWN, button=b)]
                           for b in (12, 12, *([11] * 60), 13)] + [[SimpleNamespace(type=pygame.QUIT)]]
         state = run_browser_window(self.config, self.catalog, pygame, FakeControllers(pygame.calls))
@@ -655,16 +727,19 @@ class BrowserTests(unittest.TestCase):
         frames = pygame.screen.frames
         self.assertEqual((state.screen, state.game_index), ("games", 0))
         previews = frames[1:62]
-        self.assertTrue(all("PREVIEW ONLY - NO LAUNCH" in frame and "Game 0-0 (System 0)" in frame
+        self.assertTrue(all("FOCUS · Argv preview (read-only)" in frame and "Game 0-0" in frame
                             for frame in previews))
-        self.assertTrue(all(len(line) * 9 <= 592 for frame in previews for line in frame[2:]))
+        from retrostation.library_view import calculate_layout
+        from retrostation.pygame_catalog_browser import wrap_text
+        width = calculate_layout((1280, 720)).preview_text_width
+        face = SimpleNamespace(size=lambda value: (len(value) * 9, 15))
         expected = json.dumps(self.command[:-1] + [str(self.game)])
-        wrapped = [line for frame in previews for line in frame if "abcdefgh" in line]
-        self.assertTrue(wrapped)
-        # Every JSON segment is accessible by D-pad, including the last argument after the long token.
-        self.assertIn(expected[:40], "".join(previews[0][2:]))
-        self.assertTrue(any(json.dumps(str(self.game))[1:-1] in "".join(frame[2:]) for frame in previews))
-        self.assertEqual(frames[-1][0], "> Game 0-0")
+        segments = wrap_text(expected, face, width)
+        self.assertTrue(all(len(line) * 9 <= width for line in segments))
+        self.assertTrue(all(segment in previews[0] for segment in segments[:4]))
+        self.assertTrue(all(any(segment in frame for frame in previews) for segment in segments))
+        self.assertEqual((state.screen, state.selected_game.identifier), ("games", "g0_0"))
+        self.assertIn("Game 0-0", frames[-1])
 
     def test_validation_before_pygame_and_cleanup_on_exception(self):
         from retrostation.pygame_catalog_browser import run_browser_window

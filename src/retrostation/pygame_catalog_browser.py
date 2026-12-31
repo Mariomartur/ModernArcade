@@ -5,7 +5,8 @@ import os
 from pathlib import Path
 
 from .catalog import load_catalog
-from .catalog_browser import advance_browser, initial_state, list_lines
+from .library_state import advance_library, initial_library_state
+from .library_view import calculate_layout, render_library
 from .covers import cover_path, cover_root
 from .favorites import load_favorites, toggle_favorite
 from .pygame_input import controller_action
@@ -61,7 +62,7 @@ def run_browser_window(config: Path, catalog: Path, pygame_module=None, controll
     games = matching_games(search, system)
     if not games:
         raise ConfigError("No games match the browser filters")
-    state = initial_state(profiles, games)
+    state = initial_library_state(profiles, games)
     system_ids = (None, *(profile.identifier for profile in profiles))
     draft = None
     keyboard_mode = False
@@ -80,7 +81,7 @@ def run_browser_window(config: Path, catalog: Path, pygame_module=None, controll
             for index in range(controller_module.get_count()):
                 if controller_module.is_controller(index):
                     opened.append(controller_module.Controller(index))
-            screen = pygame_module.display.set_mode((640, 360))
+            screen = pygame_module.display.set_mode((1280, 720))
             def update_caption():
                 title = (search or "All titles")[:40]
                 pygame_module.display.set_caption(
@@ -92,25 +93,21 @@ def run_browser_window(config: Path, catalog: Path, pygame_module=None, controll
             update_caption()
             font = pygame_module.font.Font(None, 36)
             keyboard_font = pygame_module.font.Font(None, 24)
+            library_fonts = {role: pygame_module.font.Font(None, size) for role, size in
+                             (("title", 32), ("body", 19), ("small", 15))}
+            layout = calculate_layout(screen.get_size())
             clock = pygame_module.time.Clock()
             cover_id = None
             thumbnail = None
-            panel_x, panel_y, panel_width, panel_height = 448, 32, 168, 224
-            text_width = 400 if cover_directory is not None else 592
 
             def preview_lines():
-                return wrap_text(state.preview, font, text_width)
+                return wrap_text(state.preview, library_fonts["small"], layout.preview_text_width)
 
-            def fitted(line):
-                if font.size(line)[0] <= text_width:
-                    return line
-                while line and font.size(line + "...")[0] > text_width:
-                    line = line[:-1]
-                return line + "..."
-
-            def draw_cover():
+            def selected_thumbnail():
                 nonlocal cover_id, thumbnail
-                identifier = state.selected_games[state.game_index].identifier
+                if cover_directory is None:
+                    return None
+                identifier = state.selected_game.identifier
                 if identifier != cover_id:
                     cover_id = identifier
                     thumbnail = None
@@ -120,18 +117,13 @@ def run_browser_window(config: Path, catalog: Path, pygame_module=None, controll
                             image = pygame_module.image.load(str(path)).convert_alpha()
                             width, height = image.get_size()
                             if width > 0 and height > 0:
-                                ratio = min(panel_width / width, panel_height / height)
+                                target_width, target_height = layout.cover_target_size
+                                ratio = min(target_width / width, target_height / height)
                                 size = (max(1, int(width * ratio)), max(1, int(height * ratio)))
                                 thumbnail = pygame_module.transform.smoothscale(image, size)
                         except (OSError, pygame_module.error, ValueError):
                             pass
-                if thumbnail is None:
-                    label = font.render("No cover", True, (240, 240, 240))
-                    screen.blit(label, (panel_x, panel_y + panel_height // 2))
-                else:
-                    width, height = thumbnail.get_size()
-                    screen.blit(thumbnail, (panel_x + (panel_width - width) // 2,
-                                            panel_y + (panel_height - height) // 2))
+                return thumbnail
 
             def field_line(label, value, face=font):
                 prefix = f"{label}: "
@@ -193,27 +185,17 @@ def run_browser_window(config: Path, catalog: Path, pygame_module=None, controll
                              "Enter/Cross (X): apply; Esc/Circle (O): cancel")
                     if filter_error:
                         lines += (filter_error,)
-                elif state.screen == "preview":
-                    game = state.selected_games[state.game_index]
-                    system = state.systems[state.system_index]
-                    mark = " [*]" if game.identifier in favorite_ids else ""
-                    lines = ("PREVIEW ONLY - NO LAUNCH", f"{game.title}{mark} ({system.name})",
-                             *preview_lines()[state.preview_offset:state.preview_offset + 4])
                 else:
-                    lines = list_lines(state)
-                    if state.screen == "games":
-                        start = max(0, state.game_index - 5)
-                        lines = tuple(line + (" [*]" if game.identifier in favorite_ids else "")
-                                      for line, game in zip(lines, state.selected_games[start:start + 6]))
-                if draft is None and favorite_status:
-                    lines += (favorite_status,)
-                show_cover = cover_directory is not None and draft is None and state.screen in ("games", "preview")
+                    render_library(screen, state, pygame_module, fonts=library_fonts,
+                                   thumbnail=selected_thumbnail(),
+                                   preview_lines=preview_lines() if state.screen == "preview" else (),
+                                   favorite_ids=favorite_ids, favorites_view=favorites_only,
+                                   filter_label=f"{search or 'All titles'} · {system or 'All systems'}",
+                                   status=favorite_status)
+                    pygame_module.display.flip()
+                    return
                 for index, line in enumerate(lines):
-                    if show_cover:
-                        line = fitted(line)
                     screen.blit(font.render(line, True, (240, 240, 240)), (24, 32 + 48 * index))
-                if show_cover:
-                    draw_cover()
                 pygame_module.display.flip()
 
             running = True
@@ -293,7 +275,7 @@ def run_browser_window(config: Path, catalog: Path, pygame_module=None, controll
                             else:
                                 search, system = draft["search"], draft["system"]
                                 games = matches
-                                state = initial_state(profiles, games)
+                                state = initial_library_state(profiles, games)
                                 draft = None
                                 pygame_module.key.stop_text_input()
                                 update_caption()
@@ -302,6 +284,7 @@ def run_browser_window(config: Path, catalog: Path, pygame_module=None, controll
                     button = event.button if event.type == pygame_module.CONTROLLERBUTTONDOWN else None
                     mark = pressed == pygame_module.K_f or button == pygame_module.CONTROLLER_BUTTON_X
                     view = pressed == pygame_module.K_F3 or button == pygame_module.CONTROLLER_BUTTON_Y
+                    view = view or (action == "select" and state.is_favorites_row)
                     if mark or view:
                         favorite_status = ""
                         if favorites is None:
@@ -314,7 +297,7 @@ def run_browser_window(config: Path, catalog: Path, pygame_module=None, controll
                                 favorite_status = "No favorites match. View unchanged."
                             else:
                                 games = matches
-                                state = initial_state(profiles, games)
+                                state = initial_library_state(profiles, games)
                             update_caption()
                         elif state.screen in ("games", "preview"):
                             game = state.selected_games[state.game_index]
@@ -331,13 +314,21 @@ def run_browser_window(config: Path, catalog: Path, pygame_module=None, controll
                                         favorite_status = "No favorites match. Showing all matches."
                                         matches = matching_games(search, system)
                                     games = matches
-                                    state = initial_state(profiles, games)
+                                    state = initial_library_state(profiles, games)
                                 update_caption()
                         continue
+                    if button == pygame_module.CONTROLLER_BUTTON_DPAD_LEFT:
+                        action = "left"
+                    elif button == pygame_module.CONTROLLER_BUTTON_DPAD_RIGHT:
+                        action = "right"
+                    elif pressed == pygame_module.K_LEFT:
+                        action = "left"
+                    elif pressed == pygame_module.K_RIGHT:
+                        action = "right"
                     if action is not None:
                         favorite_status = ""
                         count = len(preview_lines()) if state.screen == "preview" else 0
-                        state = advance_browser(state, action, count)
+                        state = advance_library(state, action, count, visible_rows=layout.preview_rows)
                 if not running:
                     break
                 draw()
@@ -367,12 +358,16 @@ def main() -> int:
                "Cross (X) chooses a key, Square erases, Triangle cycles systems, Circle (O) cancels. "
                "Its last row has Erase, Clear, Apply and Cancel. "
                "Physical typing also edits this same draft; Start switches an F2 draft to the keyboard without clearing it. "
-               "Applying returns to the first system; no matches keeps the editor open. "
-               "D-pad navigates (including wrapped preview lines); Cross (X) selects/previews; Circle (O) returns. "
+               "Applying returns to the first matching system; no matches keeps the editor open. "
+               "The fixed 1280x720 library split shows sidebar, titles and selected game together. "
+               "D-pad Up/Down wraps sidebar or titles; Left/Right switches panels. "
+               "Cross (X) on a system opens titles, on a title opens read-only four-line JSON argv preview; "
+               "Circle (O) returns to the same selection; preview Up/Down scrolls wrapped lines. "
+               "All games spans filtered systems; Cross on the Favorites sidebar row toggles favorites view. "
                "Optional --favorites FILE enables persistent per-catalog preferences: "
                "Square/F marks a game, Triangle/F3 toggles the favorites view (AND with title/system). "
                "Without it no preferences are read or written. Optional --covers DIR reads only local "
-               "<game-id>.png, then .jpg, then .jpeg for the selected game in lists and previews; "
+               "<game-id>.png, then .jpg, then .jpeg for the selected game in all panels; "
                "missing or invalid images show No cover. Games need not exist; no launches.",
     )
     parser.add_argument("--window", action="count", default=0, help="Open the preview-only controller window")
