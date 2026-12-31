@@ -42,6 +42,17 @@ No new emulator/game run was performed for this update. Exact trial date, durati
 - In an actual pygame-ce window with a DualShock 4, the owner observed opening the on-screen search keyboard, typing, applying and cancelling; later confirmed the title draft was blank on reopening and the controls legible. The owner now confirms □ Square and △ Triangle look good in the window and all controls work.
 - Apply returns to filtered systems; Cross selects a system to list matching games for JSON argv preview only. This browser trial did not launch a game or emulator. Window exit code alone is not proof of controller behavior; no duration or performance measurements were supplied.
 
+## Synthetic local-cover browser trial (recorded December 31, 2026; trial date not supplied)
+
+- Technical checks: an independent targeted verifier passed 32 browser checks and the unchanged containment guard; the full suite ran 100 tests (99 passed, one skipped because Windows denied creation of a real symlink). A pygame-ce 2.5.8 headless probe passed normal PNG/JPEG, indexed 8-bit PNG and transparent PNG (alpha 77 preserved), scaling, selected-thumbnail cache, read-only fallback and navigation. These are technical checks, not owner-observed manual results.
+- In a separate actual window showing original synthetic geometric covers, the owner said «La verdad que se ve genial, me encanta cómo está hecho el display de las portadas». This records general visual approval of the cover display only; the owner did not manually confirm each of the three file extensions or either missing/corrupt state. The window exited 0, but exit alone is not evidence of visual approval.
+- No real artwork, game or emulator was used. No trial duration, performance or controller-specific cover result was supplied. Downloadable covers/metadata and the complete frontend remain pending; this does not establish the full app milestone.
+
+## Owner-provided local covers (trial date not supplied)
+
+- The preview-only browser displayed the owner's local Castlevania: Symphony of the Night and Pokémon Esmeralda covers, associated by catalog ID under their respective systems. Asked whether both covers displayed correctly, the owner confirmed: «Se ven de manera perfecta, me gusta como va quedando la verdad».
+- This confirms their visual appearance, not game compatibility or launch behavior. The private preview profiles contain no emulator command, game paths are unconfigured placeholders, and no game or emulator was started. Images and private preview files remain outside the repository; no trial duration or performance measurements are claimed.
+
 ## Next check
 
 Preserve the `.sav`, state file, and their local snapshots; the two fresh pre-window snapshots were hash-verified and the live save/state hashes were unchanged after each run. They are on the same disk, not an independent backup. Keep the owner-reported validation and stable-session result recorded; collect missing reproducibility details during a future separately authorized trial rather than repeat a real launch automatically. The [master plan](RetroStation_Master_Plan.md#11-hito-1-definición-de-terminado-definition-of-done) reserves “stable” for a representative session with save/load and no data loss.

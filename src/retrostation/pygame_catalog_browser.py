@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .catalog import load_catalog
 from .catalog_browser import advance_browser, initial_state, list_lines
+from .covers import cover_path, cover_root
 from .favorites import load_favorites, toggle_favorite
 from .pygame_input import controller_action
 from .profiles import ConfigError, load_systems
@@ -31,7 +32,7 @@ def wrap_text(text: str, font: object, width: int = 592) -> tuple[str, ...]:
 
 def run_browser_window(config: Path, catalog: Path, pygame_module=None, controller_module=None,
                        *, search: str | None = None, system: str | None = None,
-                       favorites: Path | None = None):
+                       favorites: Path | None = None, covers: Path | None = None):
     """Validate metadata before pygame import; never open or check selected game files."""
     profiles = load_systems(config)
     all_games = load_catalog(catalog, profiles)
@@ -39,6 +40,7 @@ def run_browser_window(config: Path, catalog: Path, pygame_module=None, controll
         raise ConfigError(f"Unknown system: {system}")
     if not all_games:
         raise ConfigError("Catalog requires at least one game")
+    cover_directory = cover_root(covers) if covers is not None else None
 
     favorite_ids = frozenset()
     favorites_only = False
@@ -91,9 +93,45 @@ def run_browser_window(config: Path, catalog: Path, pygame_module=None, controll
             font = pygame_module.font.Font(None, 36)
             keyboard_font = pygame_module.font.Font(None, 24)
             clock = pygame_module.time.Clock()
+            cover_id = None
+            thumbnail = None
+            panel_x, panel_y, panel_width, panel_height = 448, 32, 168, 224
+            text_width = 400 if cover_directory is not None else 592
 
             def preview_lines():
-                return wrap_text(state.preview, font)
+                return wrap_text(state.preview, font, text_width)
+
+            def fitted(line):
+                if font.size(line)[0] <= text_width:
+                    return line
+                while line and font.size(line + "...")[0] > text_width:
+                    line = line[:-1]
+                return line + "..."
+
+            def draw_cover():
+                nonlocal cover_id, thumbnail
+                identifier = state.selected_games[state.game_index].identifier
+                if identifier != cover_id:
+                    cover_id = identifier
+                    thumbnail = None
+                    path = cover_path(cover_directory, identifier)
+                    if path is not None:
+                        try:
+                            image = pygame_module.image.load(str(path)).convert_alpha()
+                            width, height = image.get_size()
+                            if width > 0 and height > 0:
+                                ratio = min(panel_width / width, panel_height / height)
+                                size = (max(1, int(width * ratio)), max(1, int(height * ratio)))
+                                thumbnail = pygame_module.transform.smoothscale(image, size)
+                        except (OSError, pygame_module.error, ValueError):
+                            pass
+                if thumbnail is None:
+                    label = font.render("No cover", True, (240, 240, 240))
+                    screen.blit(label, (panel_x, panel_y + panel_height // 2))
+                else:
+                    width, height = thumbnail.get_size()
+                    screen.blit(thumbnail, (panel_x + (panel_width - width) // 2,
+                                            panel_y + (panel_height - height) // 2))
 
             def field_line(label, value, face=font):
                 prefix = f"{label}: "
@@ -169,8 +207,13 @@ def run_browser_window(config: Path, catalog: Path, pygame_module=None, controll
                                       for line, game in zip(lines, state.selected_games[start:start + 6]))
                 if draft is None and favorite_status:
                     lines += (favorite_status,)
+                show_cover = cover_directory is not None and draft is None and state.screen in ("games", "preview")
                 for index, line in enumerate(lines):
+                    if show_cover:
+                        line = fitted(line)
                     screen.blit(font.render(line, True, (240, 240, 240)), (24, 32 + 48 * index))
+                if show_cover:
+                    draw_cover()
                 pygame_module.display.flip()
 
             running = True
@@ -328,7 +371,9 @@ def main() -> int:
                "D-pad navigates (including wrapped preview lines); Cross (X) selects/previews; Circle (O) returns. "
                "Optional --favorites FILE enables persistent per-catalog preferences: "
                "Square/F marks a game, Triangle/F3 toggles the favorites view (AND with title/system). "
-               "Without it no preferences are read or written. Games need not exist; no launches.",
+               "Without it no preferences are read or written. Optional --covers DIR reads only local "
+               "<game-id>.png, then .jpg, then .jpeg for the selected game in lists and previews; "
+               "missing or invalid images show No cover. Games need not exist; no launches.",
     )
     parser.add_argument("--window", action="count", default=0, help="Open the preview-only controller window")
     parser.add_argument("--config", type=Path, action="append", help="UTF-8 TOML system profiles")
@@ -337,8 +382,10 @@ def main() -> int:
     parser.add_argument("--system", action="append", help="Filter by exact configured system ID")
     parser.add_argument("--favorites", type=Path, action="append",
                         help="Separate private JSON preferences file for this catalog (at most once)")
+    parser.add_argument("--covers", type=Path, action="append",
+                        help="Existing directory of local cover images; read-only, at most once")
     args = parser.parse_args()
-    for field in ("search", "system", "favorites"):
+    for field in ("search", "system", "favorites", "covers"):
         if getattr(args, field) is not None and len(getattr(args, field)) != 1:
             parser.error("--" + field + " must be provided at most once")
     if args.window != 1 or args.config is None or len(args.config) != 1 or args.catalog is None or len(args.catalog) != 1:
@@ -347,7 +394,8 @@ def main() -> int:
         run_browser_window(args.config[0], args.catalog[0],
                            search=args.search[0] if args.search is not None else None,
                            system=args.system[0] if args.system is not None else None,
-                           favorites=args.favorites[0] if args.favorites is not None else None)
+                           favorites=args.favorites[0] if args.favorites is not None else None,
+                           covers=args.covers[0] if args.covers is not None else None)
     except ConfigError as error:
         parser.error(str(error))
     except ModuleNotFoundError as error:

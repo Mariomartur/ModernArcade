@@ -87,6 +87,155 @@ class BrowserTests(unittest.TestCase):
         self.assertTrue(pygame.captions)
         return state, pygame.screen.frames
 
+    def cover_fixture(self, sizes):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        folder = Path(temporary.name)
+        for name in sizes:
+            (folder / name).write_bytes(b"synthetic cover")
+        original = {name: (folder / name).read_bytes() for name in sizes}
+        return folder, original
+
+    def cover_window(self, folder, sizes, *buttons, indexed=False, conversions=None, **kwargs):
+        from retrostation.pygame_catalog_browser import run_browser_window
+        pygame = FakePygame()
+        pygame.font = SimpleNamespace(Font=lambda family, size: SimpleNamespace(
+            render=lambda text, antialias, color: text, size=lambda text: (len(text) * 9, 36)))
+        images = []
+        scaling = []
+        class Surface:
+            def __init__(self, size, bits=24, alpha=False):
+                self.size, self.bits, self.alpha = size, bits, alpha
+            def get_size(self):
+                return self.size
+            def convert_alpha(self):
+                if conversions is not None:
+                    conversions.append((self.bits, self.alpha))
+                return Surface(self.size, 32, self.alpha)
+        def load(path):
+            images.append(Path(path))
+            if Path(path).name == "g0_1.jpg":
+                raise OSError("synthetic broken image")
+            return Surface(sizes[Path(path).name], 8 if indexed else 24, indexed)
+        def scale(surface, size):
+            if surface.bits not in (24, 32):
+                raise ValueError("smoothscale needs 24/32-bit input")
+            if indexed:
+                self.assertTrue(surface.alpha)
+            scaling.append((surface.get_size(), size))
+            return Surface(size)
+        pygame.error = OSError
+        pygame.image = SimpleNamespace(load=load)
+        pygame.transform = SimpleNamespace(smoothscale=scale)
+        positions = []
+        original_blit = pygame.screen.blit
+        def blit(value, position):
+            positions.append((len(pygame.screen.frames), value, position))
+            original_blit(value, position)
+        pygame.screen.blit = blit
+        pygame.batches = [[SimpleNamespace(type=pygame.CONTROLLERBUTTONDOWN, button=b)]
+                          for b in buttons] + [[SimpleNamespace(type=pygame.QUIT)]]
+        state = run_browser_window(self.config, self.catalog, pygame, FakeControllers(pygame.calls),
+                                   covers=folder, **kwargs)
+        self.unchanged()
+        self.assertFalse(self.marker.exists())
+        return state, pygame.screen.frames, positions, images, scaling
+
+    def test_indexed_png_is_normalized_before_scaling_in_list_and_preview(self):
+        sizes = {"g0_0.png": (180, 240)}
+        folder, before = self.cover_fixture(sizes)
+        conversions = []
+        state, frames, positions, images, scaling = self.cover_window(
+            folder, sizes, 12, 12, 13, indexed=True, conversions=conversions)
+        self.assertEqual((state.screen, state.game_index), ("games", 0))
+        self.assertEqual([path.name for path in images], ["g0_0.png"])
+        self.assertEqual(conversions, [(8, True)])
+        self.assertEqual(scaling, [((180, 240), (168, 224))])
+        self.assertTrue(all("No cover" not in frame for frame in frames))
+        for frame in range(3):
+            self.assertTrue(any(not isinstance(value, str) and value.get_size() == (168, 224)
+                                for value in frames[frame]))
+        self.assertEqual((folder / "g0_0.png").read_bytes(), before["g0_0.png"])
+        self.assertEqual(set(folder.iterdir()), {folder / "g0_0.png"})
+
+    def test_cover_panel_on_list_and_preview_navigates_caches_and_falls_back(self):
+        sizes = {"g0_0.png": (800, 400), "g0_1.jpg": (40, 100), "g0_1.jpeg": (60, 60)}
+        folder, before = self.cover_fixture(sizes)
+        state, frames, positions, images, scaling = self.cover_window(
+            folder, sizes,
+            12, 12, 13, 11, 12, 13, 10)
+        self.assertEqual(state.screen, "games")
+        self.assertEqual([p.name for p in images], ["g0_0.png", "g0_1.jpg", "g0_0.png"])
+        self.assertEqual(scaling, [((800, 400), (168, 84)), ((800, 400), (168, 84))])
+        for frame in (0, 2, 6):
+            self.assertTrue(any(isinstance(value, str) and value.startswith("> Game 0-0")
+                                for value in frames[frame]))
+        self.assertIn("PREVIEW ONLY - NO LAUNCH", frames[1])
+        self.assertIn("No cover", frames[3])
+        self.assertIn("No cover", frames[4])
+        self.assertIn("No cover", frames[5])
+        for frame in (0, 1, 2, 6):
+            self.assertTrue(any(not isinstance(value, str) for value in frames[frame]))
+        self.assertEqual({name: (folder / name).read_bytes() for name in before}, before)
+        self.assertEqual(set(folder.iterdir()), {folder / name for name in before})
+        for frame, value, (x, y) in positions:
+            if isinstance(value, str) and value != "No cover" and frame in range(7):
+                self.assertLessEqual(x + len(value) * 9, 440)
+            elif not isinstance(value, str):
+                self.assertGreaterEqual(x, 448)
+                self.assertLessEqual(x + value.get_size()[0], 616)
+                self.assertLessEqual(y + value.get_size()[1], 256)
+
+    def test_missing_cover_is_placeholder_without_loading_or_writing(self):
+        folder, before = self.cover_fixture({"unselected.png": (30, 30)})
+        _, frames, _, images, scaling = self.cover_window(folder, {"unselected.png": (30, 30)},
+                                                            12, 12, 13, 11, 12)
+        self.assertTrue(all("No cover" in frame for frame in frames))
+        self.assertEqual(images, [])
+        self.assertEqual(scaling, [])
+        self.assertEqual((folder / "unselected.png").read_bytes(), before["unselected.png"])
+
+    def test_unsafe_id_does_not_load_image_or_change_catalog(self):
+        original = self.catalog.read_text(encoding="utf-8")
+        self.catalog.write_text(original.replace('id="g0_0"', 'id="../unsafe"'), encoding="utf-8")
+        self.before["catalog.toml"] = self.catalog.read_bytes()
+        folder, before = self.cover_fixture({"g0_0.png": (40, 40)})
+        _, frames, _, images, _ = self.cover_window(folder, {"g0_0.png": (40, 40)}, 12)
+        self.assertIn("No cover", frames[0])
+        self.assertEqual(images, [])
+        self.assertEqual((folder / "g0_0.png").read_bytes(), before["g0_0.png"])
+
+    def test_cover_layout_truncates_titles_and_wraps_scrollable_json(self):
+        self.catalog.write_text(self.catalog.read_text(encoding="utf-8").replace(
+            "Game 0-0", "A very long synthetic game title " * 8), encoding="utf-8")
+        self.before["catalog.toml"] = self.catalog.read_bytes()
+        folder, _ = self.cover_fixture({"g0_0.png": (40, 100)})
+        _, frames, positions, images, scaling = self.cover_window(
+            folder, {"g0_0.png": (40, 100)}, 12, 12, 11, 13)
+        self.assertTrue(frames[0][0].endswith("..."))
+        self.assertTrue(frames[1][1].endswith("..."))
+        self.assertEqual([p.name for p in images], ["g0_0.png"])
+        self.assertEqual(scaling, [((40, 100), (89, 224))])
+        for frame, value, (x, y) in positions:
+            if isinstance(value, str):
+                self.assertLessEqual(x + len(value) * 9, 440)
+        self.assertNotEqual(frames[1][2:6], frames[2][2:6])
+
+    def test_cover_opt_out_preserves_layout_and_never_uses_image_api(self):
+        _, frames = self.window(12, 12)
+        self.assertEqual(frames[0], ("> Game 0-0", *[f"  Game 0-{j}" for j in range(1, 6)]))
+        self.assertIn("Game 0-0 (System 0)", frames[1])
+
+    def test_cover_root_preflight_rejects_before_pygame(self):
+        from retrostation.pygame_catalog_browser import run_browser_window
+        from retrostation.profiles import ConfigError
+        pygame = FakePygame()
+        with self.assertRaisesRegex(ConfigError, "Covers must be an existing directory"):
+            run_browser_window(self.config, self.catalog, pygame, FakeControllers(pygame.calls),
+                               covers=self.folder / "absent")
+        self.assertEqual(pygame.calls, [])
+        self.unchanged()
+
     def test_wrap_scroll_and_return_to_same_visible_game_without_launch(self):
         state, frames = self.window(10, 12, 13, 11, 12, *([11] * 7), 11, 10, 12, 12, 11, 10, 13, 13, 12)
         self.assertEqual((state.screen, state.system_index, state.game_index), ("games", 0, 0))
@@ -430,12 +579,21 @@ class BrowserTests(unittest.TestCase):
         with patch.object(sys, "argv", valid + ["--search", "Game", "--system", "s2"]), \
                 patch("retrostation.pygame_catalog_browser.run_browser_window") as window:
             self.assertEqual(main(), 0)
-        window.assert_called_once_with(self.config, self.catalog, search="Game", system="s2", favorites=None)
+        window.assert_called_once_with(self.config, self.catalog, search="Game", system="s2", favorites=None,
+                                       covers=None)
         preferences = self.preference_path()
         with patch.object(sys, "argv", valid + ["--favorites", str(preferences)]), \
                 patch("retrostation.pygame_catalog_browser.run_browser_window") as window:
             self.assertEqual(main(), 0)
-        window.assert_called_once_with(self.config, self.catalog, search=None, system=None, favorites=preferences)
+        window.assert_called_once_with(self.config, self.catalog, search=None, system=None, favorites=preferences,
+                                       covers=None)
+        covers, before = self.cover_fixture({"g0_0.png": (20, 20)})
+        with patch.object(sys, "argv", valid + ["--covers", str(covers)]), \
+                patch("retrostation.pygame_catalog_browser.run_browser_window") as window:
+            self.assertEqual(main(), 0)
+        window.assert_called_once_with(self.config, self.catalog, search=None, system=None, favorites=None,
+                                       covers=covers)
+        self.assertEqual((covers / "g0_0.png").read_bytes(), before["g0_0.png"])
         self.assertFalse(preferences.exists())
         help_result = subprocess.run(
             [sys.executable, "-B", "-m", "retrostation.pygame_catalog_browser", "--help"],
@@ -444,10 +602,14 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual((help_result.returncode, help_result.stderr), (0, ""))
         for hint in ("F2 edits filters", "new editor starts with an empty title", "Delete clears both filters",
                      "Circle (O) cancels", "--favorites FILE", "Square/F marks a game",
-                     "Triangle/F3 toggles the favorites view"):
+                     "Triangle/F3 toggles the favorites view", "--covers DIR", "No cover"):
             self.assertIn(hint, " ".join(help_result.stdout.split()))
         env = dict(os.environ, PYTHONPATH=str(ROOT / "src"), PYTHONDONTWRITEBYTECODE="1")
-        cases = ((["--favorites", str(preferences), "--favorites", str(preferences)],
+        cases = ((["--covers", str(covers), "--covers", str(covers)],
+                  "--covers must be provided at most once"),
+                 (["--covers", str(self.folder / "absent")],
+                  "Covers must be an existing directory"),
+                 (["--favorites", str(preferences), "--favorites", str(preferences)],
                   "--favorites must be provided at most once"),
                  (["--favorites", str(self.catalog)],
                   "Favorites must use a separate file from profiles, catalog and games"),
