@@ -46,11 +46,14 @@ def calculate_layout(size: tuple[int, int]) -> LibraryLayout:
               remaining - list_width, footer_y - top - margin)
     inner_x, inner_width = detail[0] + 8, detail[2] - 16
     cover_width = round(inner_width * 0.8)
-    cover_height = round(min(190, max(78, int(height * 0.27))) * 0.8)
-    cover = (inner_x + (inner_width - cover_width) // 2, top + 24,
+    cover_y = top + 24  # Below the details heading.
+    detail_bottom = detail[1] + detail[3]
+    cover_height = round((detail_bottom - cover_y) / 2)
+    cover = (inner_x + (inner_width - cover_width) // 2, cover_y,
              cover_width, cover_height)
-    preview_y = cover[1] + cover[3] + 52
-    preview = (inner_x, preview_y, inner_width, max(0, footer_y - preview_y - 8))
+    preview_y = cover_y + cover_height + (29 if compact else 52)
+    preview = (inner_x, preview_y, inner_width,
+               max(0, detail_bottom - 14 - preview_y))  # Keep the status line below.
     side_row = 20 if compact else 34
     list_row = 30 if compact else 55
     return LibraryLayout(side, listing, detail, (0, footer_y, width, height - footer_y),
@@ -190,8 +193,10 @@ def render_library(surface, state: LibraryState, pygame, *, fonts=None, thumbnai
                                                    state.preview_offset + layout.preview_rows]):
                 if small.size(line)[0] > layout.preview_text_width:
                     raise ValueError("Wrap preview lines to preview_text_width before rendering")
+                line_gap = 1 if compact else 2
                 surface.blit(small.render(line, True, _INK),
-                             (preview[0] + 8, preview[1] + small.get_height() + 6 + i * (small.get_height() + 2)))
+                             (preview[0] + 8, preview[1] + small.get_height() + 6
+                              + i * (small.get_height() + line_gap)))
     else:
         _text(surface, small, "X Details · preview only", preview[0], preview[1] + 2,
               preview[2], _MINT)

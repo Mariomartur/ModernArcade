@@ -126,7 +126,7 @@ class ViewTests(unittest.TestCase):
                                                   if isinstance(im, Text)])
             self.assert_contained(missing, layout)
 
-    def test_cover_shrinks_both_axes_without_narrowing_text_or_preview(self):
+    def test_tall_cover_keeps_compact_width_and_full_width_info(self):
         state = initial_library_state(self.profiles, self.games)
         before = state
         for size in ((1280, 720), (640, 360)):
@@ -134,15 +134,17 @@ class ViewTests(unittest.TestCase):
                 layout = calculate_layout(size)
                 dx, dy, dw, dh = layout.details
                 inner = dw - 16
-                nominal_height = min(190, max(78, int(size[1] * 0.27)))
                 cx, cy, cw, ch = layout.cover
-                self.assertEqual((cw, ch), (round(inner * .8), round(nominal_height * .8)))
+                usable = dy + dh - (dy + 24)
+                self.assertEqual(cw, round(inner * .8))
+                self.assertLessEqual(abs(ch - usable / 2), 1)
+                self.assertLessEqual(abs((dy + dh - cy - ch) - ch), 1)
                 self.assertLessEqual(abs((cx - (dx + 8)) - (inner - cw) / 2), 1)
                 self.assertEqual(cy, dy + 24)
                 self.assertEqual(layout.cover_target_size, (cw - 4, ch - 4))
                 self.assertEqual((layout.preview[0], layout.preview[2], layout.preview_text_width,
                                   layout.preview_rows), (dx + 8, inner, inner - 16, 4))
-                self.assertGreaterEqual(layout.preview[1], cy + ch + 52)
+                self.assertGreaterEqual(layout.preview[1], cy + ch + (29 if size[1] == 360 else 52))
                 for natural in ((100, 200), (200, 100)):
                     scale = min(layout.cover_target_size[0] / natural[0],
                                 layout.cover_target_size[1] / natural[1])
@@ -163,6 +165,45 @@ class ViewTests(unittest.TestCase):
                     self.assertGreater(title.get_size()[0], cw)
                     self.assert_contained(surface, layout)
         self.assertEqual(state, before)
+
+    def test_lower_half_keeps_four_full_argv_lines_and_status(self):
+        base = initial_library_state(self.profiles, self.games)
+        state = replace(base, screen="preview", preview_offset=2)
+        lines = tuple(f"segment{i}" for i in range(8))
+        for size in ((1280, 720), (640, 360)):
+            with self.subTest(size=size):
+                layout = calculate_layout(size)
+                cx, cy, cw, ch = layout.cover
+                px, py, pw, ph = layout.preview
+                detail_bottom = layout.details[1] + layout.details[3]
+                surface = self.render(state, size, preview_lines=lines,
+                                      favorite_ids=frozenset({base.selected_game.identifier}),
+                                      status="Filter active")
+                info = [(image.value, x, y, *image.get_size())
+                        for image, (x, y) in surface.blits if isinstance(image, Text)
+                        and x >= layout.details[0] and y >= cy + ch]
+                self.assertTrue(any(value.startswith("Long title") for value, *_ in info))
+                self.assertTrue(any("Platform 0" in value for value, *_ in info))
+                self.assertTrue(any(value == "Favorite" for value, *_ in info))
+                self.assertTrue(any("Argv preview" in value for value, *_ in info))
+                segments = [entry for entry in info if entry[0].startswith("segment")]
+                self.assertEqual([entry[0] for entry in segments], list(lines[2:6]))
+                (status,), = ((entry,) for entry in info if entry[0] == "Filter active")
+                for value, x, y, w, h in info:
+                    self.assertGreaterEqual(y, cy + ch)
+                    self.assertLessEqual(y + h, detail_bottom)
+                    self.assertLessEqual(x + w, layout.details[0] + layout.details[2])
+                for _, x, y, w, h in segments:
+                    self.assertGreaterEqual(x, px + 2)
+                    self.assertGreaterEqual(y, py + 2)
+                    self.assertLessEqual(x + w, px + pw - 2)
+                    self.assertLessEqual(y + h, py + ph - 2)
+                    self.assertLessEqual(y + h, status[2] - 2)
+                self.assertLessEqual(py + ph, status[2] - 1)
+                self.assertLessEqual(status[2] + status[4], layout.footer[1])
+                self.assert_contained(surface, layout)
+        self.assertEqual(state, replace(base, screen="preview", preview_offset=2))
+        self.assertEqual(state.selected_game.title, base.selected_game.title)
 
     def test_long_rows_windows_and_metadata_with_favorites_cursor(self):
         for size in ((1280, 720), (640, 360)):
