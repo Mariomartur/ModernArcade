@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Library split · Design preview</title>
+<style>
+:root { color-scheme: dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #101722; color: #f5f7fa; }
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 280px; }
+button { color: inherit; font: inherit; cursor: pointer; }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100vh; }
+.sidebar { background: #17212d; border-right: 1px solid #607188; padding: 28px 16px; display: flex; flex-direction: column; gap: 30px; }
+.brand { font-size: 15px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; padding: 7px; }
+.brand span { color: #9bd5c0; font-size: 21px; vertical-align: middle; }
+.nav-label, .eyebrow { color: #b6cadd; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; }
+.sidebar nav { display: grid; gap: 5px; }
+.nav-label { padding: 0 12px; margin-bottom: 8px; }
+.sidebar button { min-height: 46px; text-align: left; padding: 10px 13px; border: 1px solid transparent; border-radius: 9px; background: transparent; font-size: 14px; font-weight: 650; }
+.sidebar button:hover { border-color: #9aaec3; }
+.sidebar button.active { background: #d3efe3; color: #10232b; }
+.nav-divider { border: 0; border-top: 1px solid #607188; margin: 9px 0; }
+.sidebar .note { margin-top: auto; font-size: 12px; line-height: 1.5; color: #d0dce8; padding: 0 8px; }
+.workspace { padding: 28px clamp(20px, 3vw, 44px) 18px; display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; flex-wrap: wrap; }
+h1 { margin: 3px 0 5px; font-size: clamp(26px, 3vw, 38px); letter-spacing: -.04em; }
+.subtitle { margin: 0; color: #c8d4e0; font-size: 14px; }
+.search { border: 1px solid #9db1c3; background: #253342; border-radius: 10px; padding: 11px 16px; min-height: 46px; min-width: 240px; text-align: left; font-size: 14px; }
+.search:hover { background: #34495a; }
+.search span { float: right; color: #d1dce7; margin-left: 14px; }
+.columns { display: grid; grid-template-columns: minmax(280px, 1.08fr) minmax(290px, .92fr); gap: 24px; flex: 1; min-height: 0; }
+.list, .detail { min-width: 0; }
+.section-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; border-bottom: 1px solid #687c8d; padding-bottom: 12px; }
+h2 { font-size: 17px; margin: 0; }
+.count { color: #c8d4e0; font-size: 13px; white-space: nowrap; }
+.rows { display: grid; gap: 10px; padding-top: 15px; }
+.row { display: flex; width: 100%; gap: 14px; align-items: center; padding: 10px; min-height: 90px; border: 1px solid #71879a; border-radius: 12px; background: #1c2a38; text-align: left; }
+.row:hover { background: #304357; }
+.row.selected { border: 2px solid #9de0c1; background: #2b4650; }
+.mini { width: 49px; height: 66px; flex: none; border-radius: 5px; overflow: hidden; }
+.mini svg { display: block; width: 100%; height: 100%; }
+.row-text { min-width: 0; flex: 1; }
+.row strong { display: block; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; }
+.row small { display: block; color: #d3dfeb; margin-top: 5px; font-size: 13px; }
+.row em { font-size: 12px; font-style: normal; font-weight: 800; color: #a9ebca; white-space: nowrap; }
+.detail { display: flex; flex-direction: column; gap: 14px; }
+.poster { width: 100%; height: clamp(172px, 31vh, 280px); border-radius: 14px; overflow: hidden; border: 1px solid #90abbb; background: #233346; }
+.poster svg { display: block; width: 100%; height: 100%; }
+.detail h2 { font-size: clamp(20px, 2.3vw, 28px); line-height: 1.17; overflow-wrap: anywhere; }
+.detail p { margin: 4px 0 0; color: #d0dfeb; font-size: 14px; }
+.detail .heading { display: grid; gap: 5px; }
+.action { align-self: flex-start; min-height: 46px; padding: 10px 20px; background: #d3efe3; color: #15252f; border: 0; border-radius: 10px; font-weight: 800; }
+.action:hover { background: #f1fff8; }
+footer { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; border-top: 1px solid #66798d; padding-top: 12px; font-size: 12px; color: #d2dfeb; line-height: 1.5; }
+footer strong { color: #a9ebca; font-weight: 800; }
+@media (max-width: 760px) { .layout { grid-template-columns: 1fr; } .sidebar { padding: 12px 20px; gap: 10px; } .sidebar nav { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; } .nav-label, .nav-divider, .sidebar .note { display: none; } .sidebar button { min-height: 44px; } .workspace { padding: 20px; } .columns { grid-template-columns: 1fr; } .poster { height: 210px; } .search { width: 100%; } }
+@media (max-height: 420px) and (min-width: 761px) { .sidebar { padding-top: 12px; gap: 12px; } .workspace { padding-top: 12px; gap: 10px; } .poster { height: 110px; } .row { min-height: 65px; padding: 5px; } .mini { width: 35px; height: 48px; } .detail { gap: 6px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+</style>
+</head>
+<body>
+<!-- State guidance: a missing cover becomes a text-only title panel. No results keep the search query and active system visible, replacing rows with No matches and Clear search; keep system navigation available. Long names wrap in rows and details. -->
+<div class="layout">
+  <aside class="sidebar"><div class="brand"><span aria-hidden="true">◇</span> RetroStation</div>
+    <nav aria-label="Library and platforms"><span class="nav-label">Browse</span><button class="active" type="button" aria-current="page">All games · 2</button><button type="button">Favorites △</button><hr class="nav-divider"><span class="nav-label">Systems</span><button type="button">PlayStation · 1</button><button type="button">Game Boy Advance · 1</button></nav>
+    <p class="note">A place for your games, organized by system. No emulator is configured in this preview.</p>
+  </aside>
+  <div class="workspace">
+    <header class="top"><div><div class="eyebrow">Library / All games</div><h1>Choose a game</h1><p class="subtitle">2 games across 2 systems · Browse by system or title.</p></div><button class="search" type="button" aria-label="Search titles, Options button">⌕ Search titles <span aria-hidden="true">Options</span></button></header>
+    <main class="columns">
+      <section class="list" aria-labelledby="results-title"><div class="section-head"><h2 id="results-title">Titles</h2><span class="count">2 results</span></div><div class="rows">
+        <button class="row selected" type="button" aria-label="Selected, Castlevania: Symphony of the Night, PlayStation"><span class="mini"><svg viewBox="0 0 49 66" role="img" aria-label="Illustrative castle artwork"><rect width="49" height="66" fill="#475376"/><circle cx="35" cy="15" r="10" fill="#e9d8b7"/><path d="M8 60V31h8V18h8v13h10V25h7v35z" fill="#111c34"/></svg></span><span class="row-text"><strong>Castlevania: Symphony of the Night</strong><small>PlayStation</small></span><em>Selected</em></button>
+        <button class="row" type="button" aria-label="Pokémon Esmeralda, Game Boy Advance"><span class="mini"><svg viewBox="0 0 49 66" role="img" aria-label="Illustrative green landscape artwork"><rect width="49" height="66" fill="#1f5e56"/><circle cx="35" cy="16" r="10" fill="#d5e8b3"/><path d="M0 49 16 17l10 27 13-34 10 40v16H0" fill="#63ab88"/><path d="M0 52 15 38l16 18 18-21v31H0" fill="#163e40"/></svg></span><span class="row-text"><strong>Pokémon Esmeralda</strong><small>Game Boy Advance</small></span></button>
+      </div></section>
+      <section class="detail" aria-labelledby="detail-title"><div class="section-head"><h2>Selected game</h2><span class="count">PlayStation</span></div>
+        <div class="poster"><svg viewBox="0 0 460 260" role="img" aria-label="Original geometric night landscape with a fortress" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="dusk" x2="0" y2="1"><stop stop-color="#667a9e"/><stop offset="1" stop-color="#1d2b45"/></linearGradient></defs><rect width="460" height="260" fill="url(#dusk)"/><circle cx="325" cy="71" r="48" fill="#f1dcc1"/><path d="M0 216 110 107l104 105 85-83 161 83v48H0" fill="#34445c"/><path d="M165 248V110h20V78h17v32h36V55h17v55h30V86h17v24h15v138" fill="#132339"/><path d="M0 230q80-37 179 0t281-6v36H0" fill="#0e1e30"/><path d="M202 158h9v23h-9zm41-30h9v23h-9zm0 57h9v23h-9" fill="#ebc98e"/></svg></div>
+        <div class="heading"><h2 id="detail-title">Castlevania: Symphony of the Night</h2><p>PlayStation · Illustrative artwork</p></div><button class="action" type="button">View details <span aria-hidden="true">×</span></button>
+      </section>
+    </main>
+    <footer><span><strong>✣</strong> Browse &nbsp; <strong>×</strong> Details &nbsp; <strong>○</strong> Back &nbsp; <strong>□</strong> Favorite &nbsp; <strong>△</strong> Favorites &nbsp; Options Search</span><span>Design preview · Controls not active</span></footer>
+  </div>
+</div>
+</body>
+</html>

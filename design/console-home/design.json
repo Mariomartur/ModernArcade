@@ -1,0 +1,28 @@
+{
+  "title": "Console home",
+  "brief": "Three controller-first visual directions for a two-game RetroStation library, using original illustrative artwork. Static design previews only; no emulator or game launch.",
+  "feature": "odd/tasks/library-split.md",
+  "artboards": [
+    {
+      "file": "01-console-shelf.html",
+      "title": "Console shelf",
+      "tradeoff": "Immersive selected-game focus with a horizontal shelf; fewer titles visible at once.",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "file": "02-library-split.html",
+      "title": "Library split",
+      "tradeoff": "Fast system and title scanning with a persistent details panel; less room for spectacle.",
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "file": "03-cover-gallery.html",
+      "title": "Cover gallery",
+      "tradeoff": "Art-first comparison of both games with a selected-info bar; long titles need more vertical space.",
+      "width": 1280,
+      "height": 720
+    }
+  ]
+}

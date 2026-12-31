@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Console shelf · Design preview</title>
+<style>
+:root { color-scheme: dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #101523; color: #f5f6fb; }
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 280px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+.shell { min-height: 100vh; display: flex; flex-direction: column; padding: 27px clamp(20px, 4vw, 56px) 20px; background: radial-gradient(ellipse at 68% 28%, #363b68 0, transparent 48%), #101523; }
+header, .brand, .topnav, .tools, .legend, .legend span, .shelf-heading { display: flex; align-items: center; }
+header { justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+.brand { gap: 12px; font-size: 15px; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; }
+.brand-mark { display: inline-grid; place-items: center; width: 34px; height: 34px; border: 2px solid #f6c889; border-radius: 10px; color: #f6c889; font-size: 23px; line-height: 1; }
+.topnav { gap: 8px; flex-wrap: wrap; }
+.topnav button, .tools button { border: 1px solid transparent; background: transparent; padding: 11px 16px; border-radius: 12px; min-height: 44px; font-size: 14px; font-weight: 600; }
+.topnav .active { background: #f5f6fb; color: #101523; }
+.topnav button:not(.active), .tools button { color: #e2e5f1; }
+.topnav button:hover, .tools button:hover { border-color: #b7bbd5; }
+.tools { gap: 6px; }
+.tools button { border-color: #737b9c; }
+main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.hero { display: grid; grid-template-columns: minmax(290px, .9fr) minmax(340px, 1.1fr); align-items: center; gap: 36px; flex: 1; padding: 22px 0 18px; }
+.eyebrow { color: #f6c889; font-size: 13px; font-weight: 800; letter-spacing: .15em; text-transform: uppercase; }
+h1 { font-size: clamp(32px, 4vw, 58px); line-height: 1.05; letter-spacing: -.045em; margin: 14px 0 20px; max-width: 620px; overflow-wrap: anywhere; }
+.hero p { margin: 0 0 26px; color: #d3d8e9; font-size: 17px; line-height: 1.5; }
+.action { min-height: 48px; border: 0; border-radius: 12px; background: #f6c889; color: #1d2032; padding: 12px 24px; font-weight: 800; }
+.action:hover { background: #ffe0ad; }
+.hero-art { height: min(39vh, 310px); min-height: 225px; width: 100%; border: 1px solid #8186b4; border-radius: 24px; overflow: hidden; box-shadow: 0 22px 60px #060b19a8; background: #292845; }
+.hero-art svg { width: 100%; height: 100%; display: block; }
+.shelf-heading { justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+h2 { font-size: 17px; margin: 0; letter-spacing: .01em; }
+.count, .caption { color: #c8cde0; font-size: 13px; }
+.shelf { display: flex; gap: 15px; overflow-x: auto; padding: 3px 4px 10px; }
+.tile { min-width: min(270px, 42vw); width: min(270px, 42vw); padding: 9px; text-align: left; border: 1px solid #747b9b; background: #20283a; border-radius: 15px; display: flex; gap: 12px; align-items: center; min-height: 101px; }
+.tile.selected { border: 2px solid #f6c889; background: #303750; }
+.tile:hover { background: #39425e; }
+.thumb { width: 61px; height: 77px; flex: none; border-radius: 7px; overflow: hidden; }
+.thumb svg { display: block; width: 100%; height: 100%; }
+.tile strong { display: block; font-size: 14px; line-height: 1.3; overflow-wrap: anywhere; }
+.tile small { display: block; margin-top: 7px; color: #d0d5e7; font-size: 12px; }
+.tile .selected-label { color: #f6c889; font-weight: 750; }
+footer { display: flex; justify-content: space-between; gap: 18px; align-items: center; flex-wrap: wrap; padding-top: 12px; border-top: 1px solid #666d88; }
+.legend { gap: 17px; flex-wrap: wrap; color: #e0e4f0; font-size: 12px; }
+.legend span { gap: 5px; }
+kbd { font: inherit; font-size: 14px; font-weight: 800; color: #f6c889; }
+@media (max-width: 760px) { .shell { padding: 18px 20px; } header { gap: 12px; } .hero { grid-template-columns: 1fr; gap: 14px; padding: 24px 0; } .hero-art { order: -1; height: 190px; min-height: 190px; } .hero p { margin-bottom: 18px; } .tile { min-width: 230px; width: 230px; } }
+@media (max-height: 420px) and (min-width: 761px) { .shell { padding-top: 12px; } .hero { gap: 20px; padding: 10px 0; } .hero-art { height: 145px; min-height: 145px; } h1 { font-size: 28px; margin: 5px 0; } .hero p { margin-bottom: 8px; font-size: 14px; } .tile { min-height: 72px; } .thumb { height: 51px; width: 42px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<!-- State guidance: if artwork is unavailable, show the game's title on a plain cover panel. On no search matches, retain the query and replace the shelf with a No matches / Clear search message. Long titles wrap; do not truncate them. -->
+<div class="shell">
+<header>
+  <div class="brand"><span class="brand-mark" aria-hidden="true">◇</span> RetroStation</div>
+  <nav class="topnav" aria-label="Library sections"><button class="active" type="button" aria-current="page">All games</button><button type="button">Favorites △</button></nav>
+  <div class="tools"><button type="button" aria-label="Search titles, Options button">⌕ Search titles <span aria-hidden="true">· Options</span></button></div>
+</header>
+<main>
+  <section class="hero" aria-labelledby="featured-title">
+    <div><div class="eyebrow">Selected · PlayStation</div><h1 id="featured-title">Castlevania: Symphony of the Night</h1><p>Browse your collection, then open a title to see its details and cover.</p><button class="action" type="button">View details <span aria-hidden="true">×</span></button></div>
+    <div class="hero-art"><svg viewBox="0 0 650 360" role="img" aria-label="Original illustration of a moonlit fortress and mountain silhouettes" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#535681"/><stop offset="1" stop-color="#141a36"/></linearGradient></defs><path fill="url(#sky)" d="M0 0h650v360H0z"/><circle cx="447" cy="85" r="58" fill="#f2d6a5"/><path fill="#303753" d="M0 249 140 131l135 145 100-87 140 84 135-106v193H0z"/><path fill="#1c243d" d="M0 300 102 201l95 83 126-98 125 123 135-91 67 63v79H0z"/><path fill="#11182d" d="M248 332V141h27V97h19v44h39V72h20v69h29v-38h17v38h28v191z"/><path fill="#11182d" d="M204 332V223h60v109m154 0V195h58v137"/><path fill="#e9bb83" d="M315 186h12v29h-12zm47-18h12v29h-12zm-47 60h12v29h-12zm47 0h12v29h-12z"/><path fill="#0c1428" d="M0 328q120-37 250 0t400-16v48H0z"/><path fill="none" stroke="#b6a48b" opacity=".45" d="M0 327q90-31 171-12 67 18 153 1"/></svg></div>
+  </section>
+  <section aria-labelledby="shelf-title"><div class="shelf-heading"><h2 id="shelf-title">Your games</h2><span class="count">2 games · 2 systems</span></div>
+    <div class="shelf">
+      <button class="tile selected" type="button" aria-label="Selected, Castlevania: Symphony of the Night, PlayStation"><span class="thumb"><svg viewBox="0 0 60 76" role="img" aria-label="Illustrative castle artwork"><rect width="60" height="76" fill="#454869"/><circle cx="43" cy="17" r="11" fill="#ecd3aa"/><path d="M10 68V35h7V22h8v13h9V26h7v42z" fill="#161c35"/><path d="M0 65q30-13 60 0v11H0" fill="#11192b"/></svg></span><span><strong>Castlevania: Symphony of the Night</strong><small>PlayStation · <span class="selected-label">Selected</span></small></span></button>
+      <button class="tile" type="button" aria-label="Pokémon Esmeralda, Game Boy Advance"><span class="thumb"><svg viewBox="0 0 60 76" role="img" aria-label="Illustrative green landscape artwork"><rect width="60" height="76" fill="#1d645a"/><circle cx="41" cy="17" r="12" fill="#d5e6a9"/><path d="M0 51 18 19l10 27L42 9l18 42v25H0" fill="#4d9d80"/><path d="M0 59 19 43l12 15 16-16 13 14v20H0" fill="#143f42"/></svg></span><span><strong>Pokémon Esmeralda</strong><small>Game Boy Advance</small></span></button>
+    </div>
+  </section>
+</main>
+<footer><div class="legend" aria-label="Illustrative controller legend"><span><kbd>✣</kbd> D-pad browse</span><span><kbd>×</kbd> Select / details</span><span><kbd>○</kbd> Back</span><span><kbd>□</kbd> Favorite</span><span><kbd>△</kbd> Favorites</span><span>Options search</span></div><span class="caption">Design preview · Illustrative artwork · Controls not active</span></footer>
+</div>
+</body>
+</html>

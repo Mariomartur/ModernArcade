@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cover gallery · Design preview</title>
+<style>
+:root { color-scheme: dark; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #151721; color: #f9f8f2; }
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 280px; }
+button { color: inherit; font: inherit; cursor: pointer; }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+.frame { min-height: 100vh; display: flex; flex-direction: column; padding: 22px clamp(20px, 3.8vw, 52px) 18px; background: radial-gradient(circle at 50% 0%, #353044, #151721 65%); gap: 12px; }
+.content { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.brand { font-size: 15px; font-weight: 850; letter-spacing: .15em; text-transform: uppercase; }
+.brand span { color: #e8bc9c; font-size: 23px; vertical-align: middle; }
+.header-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.header-actions button, .filters button { min-height: 44px; padding: 10px 15px; border: 1px solid #a69fb0; background: #272634; border-radius: 100px; font-size: 14px; font-weight: 650; }
+.header-actions button:hover, .filters button:hover { background: #423c52; }
+.filters button.active { background: #faf4e9; color: #25202d; border-color: #faf4e9; }
+.intro { display: flex; justify-content: space-between; align-items: flex-end; gap: 18px; flex-wrap: wrap; }
+.kicker { text-transform: uppercase; letter-spacing: .18em; color: #f0cbb0; font-size: 12px; font-weight: 800; }
+h1 { margin: 2px 0 0; font-size: clamp(30px, 3.5vw, 47px); letter-spacing: -.05em; }
+.intro p { margin: 0 0 5px; color: #dad3e3; font-size: 14px; }
+.filters { display: flex; gap: 9px; overflow-x: auto; padding: 2px 3px 8px; }
+.filters button { white-space: nowrap; }
+.gallery { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.cover { min-width: 0; min-height: 258px; position: relative; overflow: hidden; border: 1px solid #ada3b1; border-radius: 18px; padding: 0; text-align: left; background: #303044; }
+.cover.selected { border: 3px solid #f3cbab; }
+.cover:hover .art { filter: brightness(1.1); }
+.art { position: absolute; inset: 0; display: block; }
+.art svg { width: 100%; height: 100%; display: block; }
+.cover::after { content: ""; position: absolute; inset: 32% 0 0; background: linear-gradient(transparent, #090e1ddc 63%, #090e1df5); pointer-events: none; }
+.cover .info { position: absolute; z-index: 1; bottom: 20px; left: 22px; right: 22px; display: grid; gap: 6px; }
+.cover .system { color: #f9d5b9; font-size: 12px; letter-spacing: .13em; text-transform: uppercase; font-weight: 850; }
+.cover strong { display: block; max-width: 440px; font-size: clamp(20px, 2.4vw, 31px); line-height: 1.14; letter-spacing: -.025em; overflow-wrap: anywhere; }
+.cover small { color: #fff1db; font-size: 13px; font-weight: 750; }
+.selection { background: #292b39; border: 1px solid #9a92a4; border-radius: 14px; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.selection .label { display: block; color: #f0cbb0; font-size: 12px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; margin-bottom: 4px; }
+.selection strong { font-size: 17px; line-height: 1.3; overflow-wrap: anywhere; }
+.selection button { background: #f3cbab; color: #24202b; border: 0; border-radius: 10px; padding: 10px 22px; min-height: 46px; font-weight: 800; }
+.selection button:hover { background: #ffead8; }
+footer { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; color: #e4dbe8; font-size: 12px; line-height: 1.5; }
+footer b { color: #f3cbab; }
+@media (max-width: 760px) { .frame { gap: 12px; } .gallery { grid-template-columns: 1fr; } .cover { min-height: 230px; } .cover strong { font-size: 23px; } .selection { align-items: flex-start; } }
+@media (max-height: 420px) and (min-width: 761px) { .frame { padding-top: 10px; gap: 7px; } .content { gap: 7px; } h1 { font-size: 27px; } .cover { min-height: 145px; } .cover .info { bottom: 9px; } .cover strong { font-size: 19px; } .selection { padding: 7px 14px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<!-- State guidance: a missing illustration becomes a plain title-first cover, not a fictional replacement image. No matches retain query and system filter, then offer Clear search in the gallery area. Long titles wrap and cards grow vertically. -->
+<div class="frame">
+<header><div class="brand"><span aria-hidden="true">◇</span> RetroStation</div><nav class="header-actions" aria-label="Library tools"><button type="button">Favorites △</button><button type="button" aria-label="Search titles, Options button">⌕ Search titles · Options</button></nav></header>
+<main class="content">
+  <div class="intro"><div><div class="kicker">The collection</div><h1>Choose your next game</h1></div><p>2 games · 2 systems</p></div>
+  <nav class="filters" aria-label="System filter"><button class="active" type="button" aria-current="page">All games · 2</button><button type="button">PlayStation · 1</button><button type="button">Game Boy Advance · 1</button></nav>
+  <section class="gallery" aria-label="Game covers">
+    <button class="cover selected" type="button" aria-label="Selected, Castlevania: Symphony of the Night, PlayStation"><span class="art"><svg viewBox="0 0 550 380" role="img" aria-label="Original abstract illustration of a night fortress" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="violet" x2="1" y2="1"><stop stop-color="#765d8a"/><stop offset="1" stop-color="#132443"/></linearGradient></defs><rect width="550" height="380" fill="url(#violet)"/><circle cx="367" cy="103" r="72" fill="#f2d5a9"/><circle cx="395" cy="86" r="70" fill="#6b618f"/><path d="M0 279 102 160l106 81 104-139 138 146 100-77v209H0" fill="#3b3e63"/><path d="M158 333V170h28v-36h15v36h39V93h19v77h43v-42h17v42h22v163" fill="#18243e"/><path d="M0 319q140-46 267 2 113 40 283-10v69H0" fill="#0e1b31"/><path d="M216 218h10v24h-10zm42-32h10v24h-10zm0 61h10v24h-10" fill="#f1c99b"/></svg></span><span class="info"><span class="system">PlayStation</span><strong>Castlevania: Symphony of the Night</strong><small>Selected · Illustrative artwork</small></span></button>
+    <button class="cover" type="button" aria-label="Pokémon Esmeralda, Game Boy Advance"><span class="art"><svg viewBox="0 0 550 380" role="img" aria-label="Original abstract illustration of green hills and faceted light" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="green" x2="0" y2="1"><stop stop-color="#176c6a"/><stop offset="1" stop-color="#123d40"/></linearGradient></defs><rect width="550" height="380" fill="url(#green)"/><circle cx="366" cy="94" r="67" fill="#e6e5ad"/><path d="M0 265 122 67l82 134 72-145 103 162 95-134 76 149v147H0" fill="#51a689"/><path d="M0 295 118 130l85 117 74-127 90 118 103-128 80 121v149H0" fill="#298072"/><path d="m246 198 30-142 40 98-40 54zm111 22 117-136-44 152z" fill="#a3ceb1"/><path d="M0 301q94-87 188-3t183-4q86-74 179 9v77H0" fill="#174849"/><path d="M0 345q92-45 195-3t355-12v50H0" fill="#0c3438"/></svg></span><span class="info"><span class="system">Game Boy Advance</span><strong>Pokémon Esmeralda</strong><small>Illustrative artwork</small></span></button>
+  </section>
+  <section class="selection" aria-label="Current selection"><div><span class="label">Currently selected · PlayStation</span><strong>Castlevania: Symphony of the Night</strong></div><button type="button">View details <span aria-hidden="true">×</span></button></section>
+</main>
+<footer><span><b>✣</b> Browse &nbsp; <b>×</b> Details &nbsp; <b>○</b> Back &nbsp; <b>□</b> Favorite &nbsp; <b>△</b> Favorites &nbsp; Options Search</span><span>Design preview · Controls not active</span></footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "chosen": "02-library-split.html",
+  "handoffs": {
+    "02-library-split.html": {
+      "status": "in_progress",
+      "queued": false,
+      "sentAt": "2026-12-31T00:35:31.242Z",
+      "startedAt": "2026-12-31T00:35:34.675Z",
+      "implementedAt": null,
+      "note": "Mapping the selected Library split artboard to the existing pygame catalog browser, preserving preview-only execution boundaries."
+    }
+  }
+}
