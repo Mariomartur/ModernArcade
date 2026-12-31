@@ -44,10 +44,13 @@ def calculate_layout(size: tuple[int, int]) -> LibraryLayout:
     listing = (side_width + gap, top, list_width, footer_y - top - margin)
     detail = (listing[0] + list_width + gap, top,
               remaining - list_width, footer_y - top - margin)
-    cover_height = min(190, max(78, int(height * 0.27)))
-    cover = (detail[0] + 8, top + 24, detail[2] - 16, cover_height)
+    inner_x, inner_width = detail[0] + 8, detail[2] - 16
+    cover_width = round(inner_width * 0.8)
+    cover_height = round(min(190, max(78, int(height * 0.27))) * 0.8)
+    cover = (inner_x + (inner_width - cover_width) // 2, top + 24,
+             cover_width, cover_height)
     preview_y = cover[1] + cover[3] + 52
-    preview = (cover[0], preview_y, cover[2], max(0, footer_y - preview_y - 8))
+    preview = (inner_x, preview_y, inner_width, max(0, footer_y - preview_y - 8))
     side_row = 20 if compact else 34
     list_row = 30 if compact else 55
     return LibraryLayout(side, listing, detail, (0, footer_y, width, height - footer_y),
@@ -167,12 +170,13 @@ def render_library(surface, state: LibraryState, pygame, *, fonts=None, thumbnai
         surface.blit(thumbnail, (cover[0] + (cover[2] - tw) // 2,
                                  cover[1] + (cover[3] - th) // 2))
     game = state.selected_game
-    _text(surface, body, game.title, cover[0], cover[1] + cover[3] + 4, cover[2])
+    text_x, text_width = detail[0] + 8, detail[2] - 16
+    _text(surface, body, game.title, text_x, cover[1] + cover[3] + 4, text_width)
     meta = f"{state.selected_profile.name} · {state.game_index + 1}/{len(state.selected_games)}"
-    _text(surface, small, meta, cover[0], cover[1] + cover[3] + 4 + body.get_height(),
-          cover[2] - (65 if game.identifier in favorite_ids else 0), _MUTED)
+    _text(surface, small, meta, text_x, cover[1] + cover[3] + 4 + body.get_height(),
+          text_width - (65 if game.identifier in favorite_ids else 0), _MUTED)
     if game.identifier in favorite_ids:
-        _text(surface, small, "Favorite", cover[0] + cover[2] - 60,
+        _text(surface, small, "Favorite", text_x + text_width - 60,
               cover[1] + cover[3] + 4 + body.get_height(), 60, _MINT)
     if state.screen == "preview":
         draw.rect(surface, _MINT, preview, width=2, border_radius=5)

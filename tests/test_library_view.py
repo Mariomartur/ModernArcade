@@ -126,6 +126,44 @@ class ViewTests(unittest.TestCase):
                                                   if isinstance(im, Text)])
             self.assert_contained(missing, layout)
 
+    def test_cover_shrinks_both_axes_without_narrowing_text_or_preview(self):
+        state = initial_library_state(self.profiles, self.games)
+        before = state
+        for size in ((1280, 720), (640, 360)):
+            with self.subTest(size=size):
+                layout = calculate_layout(size)
+                dx, dy, dw, dh = layout.details
+                inner = dw - 16
+                nominal_height = min(190, max(78, int(size[1] * 0.27)))
+                cx, cy, cw, ch = layout.cover
+                self.assertEqual((cw, ch), (round(inner * .8), round(nominal_height * .8)))
+                self.assertLessEqual(abs((cx - (dx + 8)) - (inner - cw) / 2), 1)
+                self.assertEqual(cy, dy + 24)
+                self.assertEqual(layout.cover_target_size, (cw - 4, ch - 4))
+                self.assertEqual((layout.preview[0], layout.preview[2], layout.preview_text_width,
+                                  layout.preview_rows), (dx + 8, inner, inner - 16, 4))
+                self.assertGreaterEqual(layout.preview[1], cy + ch + 52)
+                for natural in ((100, 200), (200, 100)):
+                    scale = min(layout.cover_target_size[0] / natural[0],
+                                layout.cover_target_size[1] / natural[1])
+                    thumb = Text("", (int(natural[0] * scale), int(natural[1] * scale)))
+                    surface = self.render(state, size, thumbnail=thumb)
+                    (image, (ix, iy)), = ((image, pos) for image, pos in surface.blits
+                                         if image is thumb)
+                    iw, ih = image.get_size()
+                    self.assertLessEqual(cx + 2, ix)
+                    self.assertLessEqual(cy + 2, iy)
+                    self.assertLessEqual(ix + iw, cx + cw - 2)
+                    self.assertLessEqual(iy + ih, cy + ch - 2)
+                    details_title = [(im, x, y) for im, (x, y) in surface.blits
+                                     if isinstance(im, Text) and im.value.startswith("Long title")
+                                     and x >= dx]
+                    (title, tx, ty), = details_title
+                    self.assertEqual((tx, ty), (dx + 8, cy + ch + 4))
+                    self.assertGreater(title.get_size()[0], cw)
+                    self.assert_contained(surface, layout)
+        self.assertEqual(state, before)
+
     def test_long_rows_windows_and_metadata_with_favorites_cursor(self):
         for size in ((1280, 720), (640, 360)):
             layout = calculate_layout(size)
